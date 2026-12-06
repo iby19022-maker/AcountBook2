@@ -15,7 +15,8 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
 
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- QR 코드 + 영수증/상품 1D 바코드(EAN, Code128, Code39, UPC 등) 인식 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -60,8 +61,8 @@
     }
     .qr-laser {
       position: absolute;
-      left: 8%;
-      right: 8%;
+      left: 6%;
+      right: 6%;
       height: 2px;
       background: #ef4444;
       box-shadow: 0 0 8px #ef4444;
@@ -140,21 +141,17 @@
       <!-- 내역 리스트 -->
       <main id="transactionList" class="flex-1 pb-24 bg-white overflow-y-auto"></main>
 
-      <!-- 우측 하단 플로팅 액션 버튼: [QR] + [+] -->
+      <!-- 우측 하단 플로팅 액션 버튼: [QR/바코드] + [+] -->
       <div id="fabGroup" class="fixed bottom-6 flex items-center gap-3 z-20" style="right: max(1.25rem, calc(50vw - 220px));">
         <button
           onclick="openQrScanner()"
-          class="h-14 px-4 rounded-full bg-[#2563eb] active:bg-[#1d4ed8] text-white shadow-lg flex items-center justify-center gap-1.5 font-bold text-[15px]"
-          aria-label="QR코드 스캔"
+          class="h-14 px-4 rounded-full bg-[#2563eb] active:bg-[#1d4ed8] text-white shadow-lg flex items-center justify-center gap-1.5 font-bold text-[14px]"
+          aria-label="QR 및 바코드 스캔"
         >
           <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/>
-            <rect x="7" y="7" width="4" height="4" rx="0.5"/>
-            <rect x="13" y="7" width="4" height="4" rx="0.5"/>
-            <rect x="7" y="13" width="4" height="4" rx="0.5"/>
-            <path stroke-linecap="round" d="M13 13h2v2h-2zm2 2h2v2h-2z"/>
+            <path stroke-linecap="round" d="M4 6v12M8 6v12M11 6v12M15 6v12M17 6v12M20 6v12"/>
           </svg>
-          <span>QR</span>
+          <span>QR·바코드</span>
         </button>
 
         <button
@@ -182,7 +179,7 @@
         </div>
         <div class="flex items-center gap-2">
           <button onclick="openQrScanner()" class="text-xs bg-blue-50 text-blue-700 border border-blue-200 font-semibold px-2.5 py-1.5 rounded-lg active:bg-blue-100">
-            📷 QR 스캔
+            📷 QR·바코드 스캔
           </button>
           <button id="deleteEntryBtn" onclick="deleteCurrentEntry()" class="hidden text-sm text-red-600 font-medium px-2.5 py-1 rounded active:bg-red-50">
             삭제
@@ -235,7 +232,7 @@
             rows="3"
             onfocus="hideKeypad()"
             oninput="autoResizeMemo(this)"
-            placeholder="구입한 물품이나 알림 원문을 입력하세요"
+            placeholder="구입한 물품이나 영수증·알림 메모를 입력하세요"
             class="flex-1 text-[15px] leading-relaxed text-gray-900 bg-gray-50/70 rounded-lg p-2.5 border border-gray-200 focus:border-gray-500 focus:bg-white outline-none placeholder-gray-400 resize-none"
           ></textarea>
         </div>
@@ -288,24 +285,24 @@
       </div>
     </div>
 
-    <!-- ==================== 3. QR 코드 실시간 스캐너 모달 ==================== -->
+    <!-- ==================== 3. QR 코드 & 영수증 바코드 스캐너 모달 ==================== -->
     <div id="qrScannerModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
       <header class="flex items-center justify-between px-4 h-14 bg-black/80 text-white z-10">
         <div class="flex items-center gap-2">
-          <span class="text-[17px] font-bold">QR 코드 스캔</span>
-          <span class="text-xs bg-blue-600 px-2 py-0.5 rounded">가격 자동 인식</span>
+          <span class="text-[17px] font-bold">QR · 바코드 스캔</span>
+          <span class="text-xs bg-blue-600 px-2 py-0.5 rounded">영수증·상품 인식</span>
         </div>
         <button onclick="closeQrScanner()" class="text-white text-xl px-2 py-1">✕</button>
       </header>
 
       <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
         <video id="qrVideo" playsinline muted class="w-full h-full object-cover"></video>
-        <canvas id="qrCanvas" class="hidden"></canvas>
-        <div class="absolute w-64 h-64 border-2 border-white/80 rounded-2xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]">
+        <!-- 영수증 가로 바코드와 네모 QR 모두 맞추기 좋은 가로형 스캔 가이드 -->
+        <div class="absolute w-72 h-40 border-2 border-white/85 rounded-2xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]">
           <div class="qr-laser"></div>
         </div>
-        <div id="qrStatusText" class="absolute bottom-6 left-4 right-4 text-center text-white text-[14px] bg-black/65 py-2.5 px-4 rounded-xl">
-          영수증·결제·상품 QR 코드를 사각형 안에 비춰주세요
+        <div id="qrStatusText" class="absolute bottom-6 left-4 right-4 text-center text-white text-[13.5px] bg-black/70 py-2.5 px-4 rounded-xl leading-snug">
+          영수증 바코드(가로)나 QR 코드를 사각형 안에 비춰주세요
         </div>
       </div>
 
@@ -313,7 +310,7 @@
         <input
           type="text"
           id="manualQrInput"
-          placeholder="QR 텍스트 직접 테스트 (예: amount=15800&item=우유)"
+          placeholder="바코드/QR 직접 테스트 (예: 880100016540원 또는 123456789012)"
           class="flex-1 bg-gray-800 text-white text-xs rounded-lg px-3 py-2.5 outline-none border border-gray-700"
         />
         <button onclick="applyManualQr()" class="bg-blue-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shrink-0">
@@ -340,12 +337,12 @@
     <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-black/40 z-40"></div>
     <aside id="sideDrawer" class="fixed top-0 bottom-0 left-0 w-72 bg-white z-50 transform -translate-x-full transition-transform duration-200 flex flex-col shadow-xl" style="left: max(0px, calc(50vw - 240px));">
       <div class="p-5 bg-[#eef5ff] border-b border-blue-100">
-        <div class="text-[13px] text-blue-700 font-medium mb-1">QR·알림 자동 기록 + 사진 2장</div>
+        <div class="text-[13px] text-blue-700 font-medium mb-1">QR·바코드·알림 기록 + 사진 2장</div>
         <div class="text-[19px] font-bold text-gray-900">AcountBook2</div>
       </div>
       <nav class="flex-1 divide-y divide-gray-100 text-[15px] text-gray-800 overflow-y-auto">
         <button onclick="toggleDrawer(false); openQrScanner();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
-          <span>📷</span><span>QR 코드 스캔 입력</span>
+          <span>📷</span><span>QR · 바코드 스캔 입력</span>
         </button>
         <button onclick="toggleDrawer(false); toggleViewMode();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
           <span>📊</span><span>가로 표 보기 전환 (일자·금액·메모)</span>
@@ -475,7 +472,6 @@
   </div>
 
   <script>
-    // ==================== AcountBook2 전용 저장소 키 ====================
     const STORAGE_KEY_TX = 'acountbook2_transactions_v1';
     const STORAGE_KEY_CAT = 'acountbook2_categories_v1';
 
@@ -500,12 +496,12 @@
     let currentImages = [];
     let catMgrType = 'expense';
 
-    let qrStream = null;
-    let qrScanTimer = null;
+    // ZXing 멀티포맷(QR + 1D 바코드) 스캐너 제어
+    let zxingReader = null;
+    let zxingControls = null;
 
     const DAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
-    // ==================== Service Worker 등록 ====================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./service-worker.js').catch((err) => {
@@ -592,7 +588,7 @@
         listEl.innerHTML = `
           <div class="py-20 text-center text-gray-400 text-[15px]">
             등록된 내역이 없습니다.<br/>
-            <span class="text-xs mt-1.5 inline-block">우측 하단 [QR] 스캔 또는 [+] 버튼을 눌러 시작하세요.</span>
+            <span class="text-xs mt-1.5 inline-block">우측 하단 [QR·바코드] 스캔 또는 [+] 버튼을 눌러 시작하세요.</span>
           </div>
         `;
         return;
@@ -830,783 +826,3 @@
 
       const selectedFiles = files.slice(0, remain);
       for (const f of selectedFiles) {
-        const compressed = await compressImageFile(f);
-        currentImages.push(compressed);
-      }
-      renderImagePreviews();
-    }
-
-    // ==================== QR 코드 스캐너 & 가격 자동 파싱 ====================
-    function parseQrPayload(rawData) {
-      const text = String(rawData || '').trim();
-      let amount = 0;
-      let memoHint = '';
-
-      try {
-        if (text.startsWith('http://') || text.startsWith('https://')) {
-          const url = new URL(text);
-          const paramKeys = ['amount', 'amt', 'price', 'total', 'money', 'pay', 'sum', '거래금액', '금액'];
-          for (const k of paramKeys) {
-            const val = url.searchParams.get(k);
-            if (val) {
-              const num = parseInt(val.replace(/[^0-9]/g, ''), 10);
-              if (num > 0) {
-                amount = num;
-                break;
-              }
-            }
-          }
-          const itemKeys = ['item', 'name', 'product', 'goods', 'memo', 'store', 'merchant', '품명', '상호'];
-          for (const k of itemKeys) {
-            const val = url.searchParams.get(k);
-            if (val) {
-              memoHint = val.trim();
-              break;
-            }
-          }
-        }
-      } catch (e) {}
-
-      if (!amount) {
-        const wonMatch = text.match(/([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*원/);
-        if (wonMatch) amount = parseInt(wonMatch[1].replace(/,/g, ''), 10);
-      }
-      if (!amount) {
-        const kvMatch = text.match(/(?:amount|amt|price|total|money|금액|합계|결제)\s*[:=]\s*([0-9,]+)/i);
-        if (kvMatch) amount = parseInt(kvMatch[1].replace(/,/g, ''), 10);
-      }
-      if (!amount) {
-        const nums = text.match(/\b([1-9][0-9]{2,7})\b/g);
-        if (nums && nums.length > 0) {
-          const validPrice = nums.find(n => n.length <= 8);
-          if (validPrice) amount = parseInt(validPrice, 10);
-        }
-      }
-
-      if (!memoHint && !text.startsWith('http') && !/^[0-9]+$/.test(text)) {
-        memoHint = text;
-      }
-
-      return { type: 'expense', amount, memo: memoHint, fromQr: true };
-    }
-
-    async function openQrScanner() {
-      const modal = document.getElementById('qrScannerModal');
-      const video = document.getElementById('qrVideo');
-      const statusEl = document.getElementById('qrStatusText');
-      modal.classList.remove('hidden');
-      statusEl.textContent = '카메라를 켜는 중입니다...';
-
-      try {
-        qrStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false
-        });
-        video.srcObject = qrStream;
-        await video.play();
-        statusEl.textContent = '영수증·결제 QR 코드를 사각형 안에 비춰주세요';
-        startQrDetectionLoop();
-      } catch (err) {
-        statusEl.textContent = '카메라를 열 수 없습니다. 아래 칸에 QR 문구를 직접 입력해 테스트할 수 있습니다.';
-      }
-    }
-
-    function startQrDetectionLoop() {
-      const video = document.getElementById('qrVideo');
-      const canvas = document.getElementById('qrCanvas');
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-      const hasNativeDetector = 'BarcodeDetector' in window;
-      const detector = hasNativeDetector ? new window.BarcodeDetector({ formats: ['qr_code', 'ean_13', 'code_128'] }) : null;
-
-      qrScanTimer = setInterval(async () => {
-        if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        try {
-          if (detector) {
-            const barcodes = await detector.detect(canvas);
-            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-              handleDetectedQr(barcodes[0].rawValue);
-              return;
-            }
-          }
-          if (window.jsQR) {
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = window.jsQR(imgData.data, imgData.width, imgData.height);
-            if (code && code.data) {
-              handleDetectedQr(code.data);
-            }
-          }
-        } catch (e) {}
-      }, 250);
-    }
-
-    function handleDetectedQr(rawValue) {
-      closeQrScanner();
-      const parsed = parseQrPayload(rawValue);
-
-      const isEntryOpen = !document.getElementById('entryView').classList.contains('hidden');
-      if (isEntryOpen) {
-        if (parsed.amount > 0) {
-          amountStr = String(parsed.amount);
-          updateAmountUI();
-        }
-        const memoEl = document.getElementById('inputMemo');
-        if (parsed.memo && !memoEl.value) {
-          memoEl.value = parsed.memo;
-          autoResizeMemo(memoEl);
-        }
-        hideKeypad();
-        memoEl.focus();
-      } else {
-        openEntryForm(null, parsed);
-      }
-    }
-
-    function applyManualQr() {
-      const val = document.getElementById('manualQrInput').value.trim();
-      if (!val) return;
-      document.getElementById('manualQrInput').value = '';
-      handleDetectedQr(val);
-    }
-
-    function closeQrScanner() {
-      if (qrScanTimer) {
-        clearInterval(qrScanTimer);
-        qrScanTimer = null;
-      }
-      if (qrStream) {
-        qrStream.getTracks().forEach(track => track.stop());
-        qrStream = null;
-      }
-      document.getElementById('qrScannerModal').classList.add('hidden');
-    }
-
-    // ==================== 메모 & 첨부사진 전체 보기 팝업 ====================
-    function openMemoFullModal(txId) {
-      const tx = transactions.find(t => t.id === txId);
-      if (!tx) return;
-      document.getElementById('memoFullCategory').textContent = `${tx.category || '미분류'} · ${formatNumber(tx.amount)}원`;
-      document.getElementById('memoFullMeta').textContent = `${tx.date} ${formatTime12h(tx.time)}`;
-      document.getElementById('memoFullText').textContent = tx.memo || '(메모 내용이 없습니다)';
-
-      const imgContainer = document.getElementById('memoFullImages');
-      const imgs = tx.images || [];
-      imgContainer.innerHTML = imgs.map((src, i) => `
-        <img src="${src}" class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50" alt="첨부사진 ${i + 1}" />
-      `).join('');
-
-      document.getElementById('memoFullEditBtn').onclick = function() {
-        closeMemoFullModal();
-        openEntryForm(tx.id);
-      };
-      document.getElementById('memoFullModal').classList.remove('hidden');
-    }
-
-    function openMemoZoomModal() {
-      const memoVal = document.getElementById('inputMemo').value;
-      const catVal = selectedCategory || '미분류';
-      const amtVal = amountStr ? `${formatNumber(amountStr)}원` : '';
-      document.getElementById('memoFullCategory').textContent = `${catVal} ${amtVal ? '· ' + amtVal : ''}`;
-      document.getElementById('memoFullMeta').textContent = '작성 중인 메모 및 사진 크게 보기';
-      document.getElementById('memoFullText').textContent = memoVal || '(입력된 메모가 없습니다)';
-
-      const imgContainer = document.getElementById('memoFullImages');
-      imgContainer.innerHTML = currentImages.map((src, i) => `
-        <img src="${src}" class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50" alt="첨부사진 ${i + 1}" />
-      `).join('');
-
-      document.getElementById('memoFullEditBtn').onclick = function() {
-        closeMemoFullModal();
-        document.getElementById('inputMemo').focus();
-      };
-      document.getElementById('memoFullModal').classList.remove('hidden');
-    }
-
-    function closeMemoFullModal() {
-      document.getElementById('memoFullModal').classList.add('hidden');
-    }
-
-    function autoResizeMemo(el) {
-      el.style.height = 'auto';
-      el.style.height = Math.min(el.scrollHeight, 180) + 'px';
-    }
-
-    // ==================== 입력 / 수정 화면 제어 ====================
-    function openEntryForm(txId = null, prefill = null) {
-      editingId = txId;
-      document.getElementById('mainView').classList.add('hidden');
-      document.getElementById('entryView').classList.remove('hidden');
-      document.getElementById('entryView').classList.add('flex');
-      document.getElementById('customKeypad').classList.remove('hidden');
-
-      const now = new Date();
-      const defaultDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const defaultTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const memoEl = document.getElementById('inputMemo');
-
-      if (txId) {
-        const tx = transactions.find(t => t.id === txId);
-        document.getElementById('deleteEntryBtn').classList.remove('hidden');
-        setEntryType(tx.type);
-        document.getElementById('inputDate').value = tx.date;
-        document.getElementById('inputTime').value = tx.time;
-        amountStr = String(tx.amount);
-        selectedCategory = tx.category;
-        memoEl.value = tx.memo || '';
-        currentImages = [...(tx.images || [])];
-      } else if (prefill) {
-        document.getElementById('deleteEntryBtn').classList.add('hidden');
-        setEntryType(prefill.type || 'expense');
-        document.getElementById('inputDate').value = prefill.date || defaultDate;
-        document.getElementById('inputTime').value = prefill.time || defaultTime;
-        amountStr = prefill.amount ? String(prefill.amount) : '';
-        selectedCategory = '';
-        memoEl.value = prefill.memo || '';
-        currentImages = [];
-      } else {
-        document.getElementById('deleteEntryBtn').classList.add('hidden');
-        setEntryType('expense');
-        document.getElementById('inputDate').value = defaultDate;
-        document.getElementById('inputTime').value = defaultTime;
-        amountStr = '';
-        selectedCategory = '';
-        memoEl.value = '';
-        currentImages = [];
-      }
-
-      autoResizeMemo(memoEl);
-      updateDayLabel();
-      updateAmountUI();
-      updateCategoryDisplay();
-      renderImagePreviews();
-
-      if (prefill && prefill.fromQr) {
-        hideKeypad();
-        setTimeout(() => memoEl.focus(), 150);
-      } else if (prefill) {
-        setTimeout(() => openCategoryPicker(), 150);
-      }
-    }
-
-    function closeEntryForm() {
-      document.getElementById('entryView').classList.add('hidden');
-      document.getElementById('entryView').classList.remove('flex');
-      document.getElementById('mainView').classList.remove('hidden');
-      renderMain();
-    }
-
-    function setEntryType(type) {
-      entryType = type;
-      const titles = { income: '수입', expense: '지출', saving: '저축' };
-      document.getElementById('entryHeaderTitle').textContent = titles[type];
-
-      ['income', 'expense', 'saving'].forEach(t => {
-        const btn = document.getElementById(`tab-${t}`);
-        if (t === type) {
-          btn.className = 'py-2 rounded border border-[#dc2626] text-[#dc2626] text-[14px] font-semibold bg-white';
-        } else {
-          btn.className = 'py-2 rounded border border-gray-300 text-gray-500 text-[14px] font-medium bg-white';
-        }
-      });
-
-      if (selectedCategory && !(categories[type] || []).includes(selectedCategory)) {
-        selectedCategory = '';
-        updateCategoryDisplay();
-      }
-    }
-
-    function updateDayLabel() {
-      const val = document.getElementById('inputDate').value;
-      if (!val) return;
-      const d = new Date(val + 'T00:00:00');
-      document.getElementById('inputDayOfWeek').textContent = `(${DAYS_KO[d.getDay()]})`;
-    }
-
-    function pressKey(key) {
-      if (key === 'BACK') {
-        amountStr = amountStr.slice(0, -1);
-      } else if (key === 'CLEAR') {
-        amountStr = '';
-      } else {
-        if (amountStr.length >= 12) return;
-        if (amountStr === '' && (key === '0' || key === '00' || key === '000')) return;
-        amountStr += key;
-      }
-      updateAmountUI();
-    }
-
-    function updateAmountUI() {
-      const disp = document.getElementById('amountDisplay');
-      const unit = document.getElementById('amountUnit');
-      if (amountStr) {
-        disp.textContent = formatNumber(amountStr);
-        unit.classList.remove('hidden');
-      } else {
-        disp.textContent = '';
-        unit.classList.add('hidden');
-      }
-    }
-
-    function focusAmount() {
-      document.getElementById('customKeypad').classList.remove('hidden');
-    }
-
-    function hideKeypad() {
-      document.getElementById('customKeypad').classList.add('hidden');
-    }
-
-    function updateCategoryDisplay() {
-      const el = document.getElementById('selectedCategoryDisplay');
-      if (selectedCategory) {
-        el.textContent = selectedCategory;
-        el.className = 'text-[15px] font-medium text-gray-900';
-      } else {
-        el.textContent = '카테고리를 선택하세요';
-        el.className = 'text-[15px] text-gray-400';
-      }
-    }
-
-    function saveEntry(keepOpen) {
-      const amount = parseInt(amountStr || '0', 10);
-      if (!amount || amount <= 0) {
-        alert('금액을 입력해 주세요.');
-        return;
-      }
-      if (!selectedCategory) {
-        openCategoryPicker();
-        return;
-      }
-
-      const date = document.getElementById('inputDate').value;
-      const time = document.getElementById('inputTime').value || '12:00';
-      const memo = document.getElementById('inputMemo').value.trim();
-
-      if (editingId) {
-        const idx = transactions.findIndex(t => t.id === editingId);
-        if (idx !== -1) {
-          transactions[idx] = {
-            id: editingId,
-            type: entryType,
-            date,
-            time,
-            amount,
-            category: selectedCategory,
-            memo,
-            images: [...currentImages]
-          };
-        }
-      } else {
-        transactions.push({
-          id: 'tx_' + Date.now(),
-          type: entryType,
-          date,
-          time,
-          amount,
-          category: selectedCategory,
-          memo,
-          images: [...currentImages]
-        });
-      }
-
-      const [y, m] = date.split('-');
-      currentYear = parseInt(y, 10);
-      currentMonth = parseInt(m, 10);
-
-      saveAllData();
-
-      if (keepOpen) {
-        editingId = null;
-        amountStr = '';
-        selectedCategory = '';
-        currentImages = [];
-        const memoEl = document.getElementById('inputMemo');
-        memoEl.value = '';
-        autoResizeMemo(memoEl);
-        updateAmountUI();
-        updateCategoryDisplay();
-        renderImagePreviews();
-        alert('저장되었습니다. 다음 내역을 입력하세요.');
-      } else {
-        closeEntryForm();
-      }
-    }
-
-    function deleteCurrentEntry() {
-      if (!editingId) return;
-      if (confirm('이 내역을 삭제할까요?')) {
-        transactions = transactions.filter(t => t.id !== editingId);
-        saveAllData();
-        closeEntryForm();
-      }
-    }
-
-    // ==================== 카테고리 선택 & 관리 ====================
-    function openCategoryPicker() {
-      const list = categories[entryType] || [];
-      const grid = document.getElementById('categoryGrid');
-      grid.innerHTML = list.map(cat => {
-        const active = cat === selectedCategory ? 'border-[#dc2626] bg-red-50 text-[#dc2626] font-semibold' : 'border-gray-200 text-gray-800 active:bg-gray-100';
-        return `
-          <button onclick="selectCategory('${escapeHtml(cat)}')" class="py-3 px-2 rounded-lg border text-[14px] truncate ${active}">
-            ${escapeHtml(cat)}
-          </button>
-        `;
-      }).join('');
-      document.getElementById('categoryPickerModal').classList.remove('hidden');
-    }
-
-    function closeCategoryPicker() {
-      document.getElementById('categoryPickerModal').classList.add('hidden');
-    }
-
-    function selectCategory(cat) {
-      selectedCategory = cat;
-      updateCategoryDisplay();
-      closeCategoryPicker();
-    }
-
-    function openCategoryManager() {
-      document.getElementById('categoryManagerModal').classList.remove('hidden');
-      setCatMgrType(entryType || 'expense');
-    }
-
-    function closeCategoryManager() {
-      document.getElementById('categoryManagerModal').classList.add('hidden');
-    }
-
-    function setCatMgrType(type) {
-      catMgrType = type;
-      ['expense', 'income', 'saving'].forEach(t => {
-        const btn = document.getElementById(`catMgrTab-${t}`);
-        btn.className = t === type
-          ? 'py-2 rounded border border-[#dc2626] text-[#dc2626] text-sm font-semibold bg-white'
-          : 'py-2 rounded border border-gray-300 text-gray-500 text-sm bg-white';
-      });
-      renderCategoryManagerList();
-    }
-
-    function renderCategoryManagerList() {
-      const list = categories[catMgrType] || [];
-      const container = document.getElementById('categoryManagerList');
-      container.innerHTML = list.map((cat, idx) => `
-        <div class="flex items-center justify-between py-3.5">
-          <span class="text-[15px] text-gray-800">${escapeHtml(cat)}</span>
-          <button onclick="removeCategory(${idx})" class="text-xs text-red-500 px-2.5 py-1 border border-red-200 rounded">삭제</button>
-        </div>
-      `).join('');
-    }
-
-    function addNewCategory() {
-      const input = document.getElementById('newCategoryName');
-      const name = input.value.trim();
-      if (!name) return;
-      if (!categories[catMgrType]) categories[catMgrType] = [];
-      if (categories[catMgrType].includes(name)) {
-        alert('이미 존재하는 카테고리입니다.');
-        return;
-      }
-      categories[catMgrType].push(name);
-      input.value = '';
-      saveAllData();
-      renderCategoryManagerList();
-    }
-
-    function removeCategory(idx) {
-      categories[catMgrType].splice(idx, 1);
-      saveAllData();
-      renderCategoryManagerList();
-    }
-
-    // ==================== 메신저 알림 자동 파싱 엔진 ====================
-    function parseNotificationText(rawText) {
-      const cleanLines = rawText
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n');
-      const flatText = cleanLines.replace(/\s+/g, ' ');
-      const now = new Date();
-
-      let type = 'expense';
-      if (/(입금|급여|월급|환급|이자|배당|수입|받으셨습니다)/.test(flatText) && !/(출금|결제|승인|이체출금)/.test(flatText)) {
-        type = 'income';
-      }
-
-      let amount = 0;
-      const wonMatch = flatText.match(/([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*원/);
-      if (wonMatch) {
-        amount = parseInt(wonMatch[1].replace(/,/g, ''), 10);
-      } else {
-        const numMatch = flatText.match(/(?:출금|입금|결제|승인)\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,})/);
-        if (numMatch) amount = parseInt(numMatch[1].replace(/,/g, ''), 10);
-      }
-
-      let year = now.getFullYear();
-      let month = String(now.getMonth() + 1).padStart(2, '0');
-      let day = String(now.getDate()).padStart(2, '0');
-      const dateMatch = flatText.match(/\b(0?[1-9]|1[0-2])[\/\.\-](0?[1-9]|[12][0-9]|3[01])\b/);
-      if (dateMatch) {
-        month = dateMatch[1].padStart(2, '0');
-        day = dateMatch[2].padStart(2, '0');
-      }
-
-      let time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const timeMatch = flatText.match(/\b([01]?[0-9]|2[0-3]):([0-5][0-9])\b/);
-      if (timeMatch) {
-        time = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`;
-      }
-
-      return { type, amount, date: `${year}-${month}-${day}`, time, memo: cleanLines };
-    }
-
-    async function pasteFromClipboardAndOpen() {
-      try {
-        const clipText = await navigator.clipboard.readText();
-        if (clipText && clipText.trim()) {
-          const parsed = parseNotificationText(clipText);
-          openEntryForm(null, parsed);
-        } else {
-          openPasteModal();
-        }
-      } catch (e) {
-        openPasteModal();
-      }
-    }
-
-    function openPasteModal() {
-      document.getElementById('rawSmsInput').value = '';
-      document.getElementById('pasteModal').classList.remove('hidden');
-    }
-
-    function closePasteModal() {
-      document.getElementById('pasteModal').classList.add('hidden');
-    }
-
-    function fillSampleSms(sample) {
-      document.getElementById('rawSmsInput').value = sample;
-    }
-
-    function parseAndApplySms() {
-      const raw = document.getElementById('rawSmsInput').value.trim();
-      if (!raw) {
-        alert('알림 문구를 붙여넣어 주세요.');
-        return;
-      }
-      const parsed = parseNotificationText(raw);
-      closePasteModal();
-      openEntryForm(null, parsed);
-    }
-
-    // ==================== 드로어 / 더보기 / 부가 기능 ====================
-    function toggleDrawer(show) {
-      const drawer = document.getElementById('sideDrawer');
-      const overlay = document.getElementById('drawerOverlay');
-      if (show) {
-        overlay.classList.remove('hidden');
-        drawer.classList.remove('-translate-x-full');
-      } else {
-        overlay.classList.add('hidden');
-        drawer.classList.add('-translate-x-full');
-      }
-    }
-
-    function toggleMoreMenu(force) {
-      const menu = document.getElementById('moreMenu');
-      const overlay = document.getElementById('moreMenuOverlay');
-      const isHidden = menu.classList.contains('hidden');
-      const shouldShow = typeof force === 'boolean' ? force : isHidden;
-      if (shouldShow) {
-        menu.classList.remove('hidden');
-        overlay.classList.remove('hidden');
-      } else {
-        menu.classList.add('hidden');
-        overlay.classList.add('hidden');
-      }
-    }
-
-    function exportCSV() {
-      const headers = ['날짜', '시간', '구분', '카테고리', '금액', '메모', '사진수'];
-      const typeMap = { income: '수입', expense: '지출', saving: '저축' };
-      const rows = transactions.map(t => [
-        t.date, t.time, typeMap[t.type] || t.type, t.category, t.amount, `"${(t.memo || '').replace(/"/g, '""')}"`, (t.images || []).length
-      ]);
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `AcountBook2_${currentYear}_${currentMonth}.csv`;
-      a.click();
-    }
-
-    function backupData() {
-      const data = { categories, transactions };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `AcountBook2_백업_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-    }
-
-    function restoreData(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (parsed.transactions) transactions = parsed.transactions;
-          if (parsed.categories) categories = parsed.categories;
-          saveAllData();
-          renderMain();
-          alert('복원이 완료되었습니다.');
-        } catch (err) {
-          alert('올바른 백업 파일이 아닙니다.');
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    // ==================== 검색 기능 ====================
-    function highlightText(text, keyword) {
-      const safeText = escapeHtml(text || '');
-      if (!keyword) return safeText;
-      const escapedKw = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(${escapedKw})`, 'gi');
-      return safeText.replace(regex, '<mark class="search-hl">$1</mark>');
-    }
-
-    function openSearchModal() {
-      document.getElementById('extraModalTitle').textContent = '메모 · 내역 검색';
-      document.getElementById('extraModalBody').innerHTML = `
-        <div class="sticky top-0 bg-white pb-3">
-          <div class="relative">
-            <input
-              type="text"
-              id="searchKeyword"
-              oninput="runSearch()"
-              placeholder="메모 속 단어, 구입 물품, 카테고리, 금액 검색..."
-              class="w-full border border-gray-300 rounded-lg pl-3.5 pr-9 py-2.5 text-[15px] outline-none focus:border-gray-600"
-            />
-            <button onclick="document.getElementById('searchKeyword').value=''; runSearch();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm px-1">✕</button>
-          </div>
-          <div id="searchCountLabel" class="text-xs text-gray-500 mt-2"></div>
-        </div>
-        <div id="searchResults" class="divide-y divide-gray-200"></div>
-      `;
-      document.getElementById('extraModal').classList.remove('hidden');
-      runSearch();
-      setTimeout(() => {
-        const inp = document.getElementById('searchKeyword');
-        if (inp) inp.focus();
-      }, 100);
-    }
-
-    function runSearch() {
-      const rawKw = (document.getElementById('searchKeyword').value || '').trim();
-      const kwLower = rawKw.toLowerCase();
-      const kwDigits = rawKw.replace(/,/g, '');
-
-      const sorted = [...transactions].sort((a, b) => {
-        if (a.date !== b.date) return b.date.localeCompare(a.date);
-        return b.time.localeCompare(a.time);
-      });
-
-      const matched = rawKw === ''
-        ? sorted
-        : sorted.filter(t => {
-            const catMatch = String(t.category || '').toLowerCase().includes(kwLower);
-            const memoMatch = String(t.memo || '').toLowerCase().includes(kwLower);
-            const dateMatch = String(t.date || '').toLowerCase().includes(kwLower);
-            const amtMatch = kwDigits && String(t.amount || '').includes(kwDigits);
-            return catMatch || memoMatch || dateMatch || amtMatch;
-          });
-
-      const countEl = document.getElementById('searchCountLabel');
-      if (countEl) {
-        countEl.textContent = rawKw
-          ? `'${rawKw}' 검색 결과 ${matched.length}건`
-          : `전체 내역 ${matched.length}건 (메모 단어를 입력하세요)`;
-      }
-
-      document.getElementById('searchResults').innerHTML = matched.map(t => `
-        <div onclick="closeExtraModal(); openEntryForm('${t.id}');" class="py-3.5 cursor-pointer active:bg-gray-50">
-          <div class="flex justify-between items-center mb-1">
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-gray-400">${highlightText(t.date, rawKw)} ${formatTime12h(t.time)}</span>
-              <span class="text-[15px] font-semibold text-gray-900">${highlightText(t.category || '미분류', rawKw)}</span>
-              ${(t.images || []).length > 0 ? `<span class="text-[11px] bg-gray-100 px-1.5 py-0.5 rounded">📷 ${(t.images || []).length}</span>` : ''}
-            </div>
-            <div class="text-[15px] font-semibold ${t.type === 'income' ? 'text-[#2563eb]' : 'text-[#dc2626]'}">
-              ${formatNumber(t.amount)}원
-            </div>
-          </div>
-          ${t.memo ? `
-            <div class="text-[14px] text-gray-700 bg-gray-50 rounded-md p-2.5 mt-1 whitespace-pre-wrap break-words leading-relaxed">${highlightText(t.memo, rawKw)}</div>
-          ` : ''}
-        </div>
-      `).join('') || '<div class="text-center text-gray-400 py-14 text-sm">일치하는 메모나 내역이 없습니다.</div>';
-    }
-
-    function openStatsModal() {
-      const monthPrefix = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
-      const expenses = transactions.filter(t => t.date.startsWith(monthPrefix) && t.type === 'expense');
-      const total = expenses.reduce((s, t) => s + t.amount, 0);
-      const byCat = {};
-      expenses.forEach(t => {
-        byCat[t.category] = (byCat[t.category] || 0) + t.amount;
-      });
-      const sorted = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-
-      document.getElementById('extraModalTitle').textContent = `${currentYear}년 ${currentMonth}월 지출 통계`;
-      document.getElementById('extraModalBody').innerHTML = sorted.length === 0
-        ? '<div class="text-center text-gray-400 py-16 text-sm">이번 달 지출 내역이 없습니다.</div>'
-        : sorted.map(([cat, amt]) => {
-            const pct = total ? Math.round((amt / total) * 100) : 0;
-            return `
-              <div class="mb-4">
-                <div class="flex justify-between text-sm mb-1">
-                  <span class="font-medium text-gray-800">${escapeHtml(cat)} (${pct}%)</span>
-                  <span class="font-semibold text-[#dc2626]">${formatNumber(amt)}원</span>
-                </div>
-                <div class="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
-                  <div class="bg-[#dc2626] h-full" style="width:${pct}%"></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-      document.getElementById('extraModal').classList.remove('hidden');
-    }
-
-    function showInstallGuide() {
-      document.getElementById('extraModalTitle').textContent = '갤럭시 앱으로 설치 방법';
-      document.getElementById('extraModalBody').innerHTML = `
-        <div class="space-y-4 text-[14px] text-gray-700 leading-relaxed">
-          <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">1. 카카오톡 창이 아닌 삼성 인터넷/Chrome으로 열기</div>
-            카톡에서 링크를 누르셨다면 우측 하단 <b>⋮ → 다른 브라우저로 열기</b>를 눌러 삼성 인터넷이나 Chrome으로 엽니다.
-          </div>
-          <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">2. 홈 화면에 추가 누르기</div>
-            브라우저 메뉴에서 <b>현재 페이지 추가 → 홈 화면</b>(또는 <b>앱 설치</b>)을 선택합니다.
-          </div>
-          <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">3. 주소창 없는 독립 앱으로 실행</div>
-            홈 화면에 생긴 <b>AcountBook2</b> 아이콘으로 실행하면 상단·하단 브라우저 바 없이 꽉 찬 앱 화면으로 열립니다.
-          </div>
-        </div>
-      `;
-      document.getElementById('extraModal').classList.remove('hidden');
-    }
-
-    function closeExtraModal() {
-      document.getElementById('extraModal').classList.add('hidden');
-    }
-
-    renderMain();
-  </script>
-</body>
-</html>
