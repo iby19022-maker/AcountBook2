@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AcountBook2" />
+  <title>AcountBook2</title>
+
+  <!-- manifest.json 연결 -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    input, textarea {
+      user-select: text;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      background-color: #f3f4f6;
+      color: #222222;
+      margin: 0;
+      padding: 0;
+    }
+    .app-container {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background-color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.06);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="flex items-center justify-between px-4 h-14 border-b border-gray-200 bg-white sticky top-0 z-10">
+      <h1 class="text-[19px] font-bold text-gray-900">AcountBook2</h1>
+      <span id="pwaStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">PWA 준비됨</span>
+    </header>
+
+    <main class="flex-1 p-4 space-y-4">
+      <div class="p-4 rounded-xl bg-slate-50 border border-gray-200">
+        <div class="text-[15px] font-bold text-gray-900 mb-1">새 가계부 시작 준비 완료</div>
+        <p class="text-[13px] text-gray-600 leading-relaxed">
+          <code>manifest.json</code>과 <code>service-worker.js</code>가 연결되어 있습니다.
+          GitHub Pages에 올린 뒤 갤럭시 브라우저에서 <strong>홈 화면에 추가</strong>하면 주소창 없는 앱으로 열립니다.
+        </p>
+      </div>
+
+      <div id="entriesContainer" class="divide-y divide-gray-100 border border-gray-200 rounded-xl bg-white">
+        <div class="p-6 text-center text-sm text-gray-400">
+          아직 등록된 내역이 없습니다.
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'acountbook2_entries_v1';
+    let entries = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+
+    function renderEntries() {
+      const box = document.getElementById('entriesContainer');
+      if (!entries.length) {
+        box.innerHTML = '<div class="p-6 text-center text-sm text-gray-400">아직 등록된 내역이 없습니다.</div>';
+        return;
+      }
+      box.innerHTML = entries.map(item => `
+        <div class="p-3.5 flex items-center justify-between">
+          <div>
+            <div class="text-sm font-semibold text-gray-900">${item.category || '미분류'}</div>
+            <div class="text-xs text-gray-500">${item.memo || ''}</div>
+          </div>
+          <div class="text-sm font-bold text-red-600">${Number(item.amount || 0).toLocaleString('ko-KR')}원</div>
+        </div>
+      `).join('');
+    }
+
+    // service-worker.js 등록
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then(() => {
+            const badge = document.getElementById('pwaStatusBadge');
+            if (badge) {
+              badge.textContent = 'PWA 활성화';
+              badge.className = 'text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-medium';
+            }
+          })
+          .catch((err) => {
+            console.error('Service Worker 등록 실패:', err);
+          });
+      });
+    }
+
+    renderEntries();
+  </script>
+</body>
+</html>
