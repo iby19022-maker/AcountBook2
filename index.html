@@ -233,7 +233,7 @@
           ></textarea>
         </div>
 
-        <!-- 사진 첨부 (최대 2장, 촬영/이미지 선택 + 탭 확대) -->
+        <!-- 사진 첨부 (최대 2장, 촬영/이미지 선택 + 탭 확대/저장) -->
         <div class="flex items-start py-3">
           <div class="w-20 shrink-0 pt-1">
             <div class="text-[15px] text-gray-700">사진</div>
@@ -343,18 +343,19 @@
       </div>
     </div>
 
-    <!-- ==================== 5. 사진 확대 보기(1x / 2x / 3x) 모달 ==================== -->
+    <!-- ==================== 5. 사진 확대 보기(1x / 2x / 3x) 및 다운로드 모달 ==================== -->
     <div id="photoZoomModal" class="hidden fixed inset-0 bg-black/90 z-50 flex flex-col">
-      <header class="flex items-center justify-between px-4 h-13 bg-black text-white border-b border-gray-800 shrink-0">
-        <div class="flex items-center gap-2">
-          <span class="text-[15px] font-bold">영수증·사진 확대</span>
-          <span id="zoomLevelBadge" class="text-xs bg-white/15 px-2 py-0.5 rounded">1.0x</span>
-        </div>
+      <header class="flex items-center justify-between px-3 h-13 bg-black text-white border-b border-gray-800 shrink-0">
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="setPhotoZoom(1)" class="px-2.5 py-1 rounded bg-white/15 text-xs font-semibold">1x</button>
-          <button type="button" onclick="setPhotoZoom(2)" class="px-2.5 py-1 rounded bg-blue-600 text-xs font-semibold">2x</button>
-          <button type="button" onclick="setPhotoZoom(3)" class="px-2.5 py-1 rounded bg-indigo-600 text-xs font-semibold">3x</button>
-          <button type="button" onclick="closePhotoZoomModal()" class="text-white text-xl px-2 py-0.5">✕</button>
+          <span class="text-[14px] font-bold">영수증·사진</span>
+          <span id="zoomLevelBadge" class="text-[11px] bg-white/15 px-1.5 py-0.5 rounded">1.0x</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="downloadZoomedPhoto()" class="px-2.5 py-1 rounded bg-emerald-600 active:bg-emerald-700 text-xs font-semibold">저장</button>
+          <button type="button" onclick="setPhotoZoom(1)" class="px-2 py-1 rounded bg-white/15 text-xs font-semibold">1x</button>
+          <button type="button" onclick="setPhotoZoom(2)" class="px-2 py-1 rounded bg-blue-600 text-xs font-semibold">2x</button>
+          <button type="button" onclick="setPhotoZoom(3)" class="px-2 py-1 rounded bg-indigo-600 text-xs font-semibold">3x</button>
+          <button type="button" onclick="closePhotoZoomModal()" class="text-white text-xl px-1.5 py-0.5">✕</button>
         </div>
       </header>
 
@@ -369,7 +370,7 @@
       </div>
 
       <div class="px-4 py-2.5 bg-black/90 text-gray-300 text-xs text-center border-t border-gray-800 shrink-0">
-        사진을 누르면 1x → 2x → 3x로 확대됩니다. 화면 스크롤로 작은 영수증 글자를 이동해 보세요.
+        사진을 누르면 1x → 2x → 3x 확대되며, 상단 [저장]을 누르면 스마트폰에 다운로드됩니다.
       </div>
     </div>
 
@@ -391,7 +392,7 @@
     <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-black/40 z-40"></div>
     <aside id="sideDrawer" class="fixed top-0 bottom-0 left-0 w-72 bg-white z-50 transform -translate-x-full transition-transform duration-200 flex flex-col shadow-xl" style="left: max(0px, calc(50vw - 240px));">
       <div class="p-5 bg-[#eef5ff] border-b border-blue-100">
-        <div class="text-[13px] text-blue-700 font-medium mb-1">영수증 사진 촬영/확대 + 알림 자동입력</div>
+        <div class="text-[13px] text-blue-700 font-medium mb-1">영수증 사진 촬영/확대/저장 + 알림 입력</div>
         <div class="text-[19px] font-bold text-gray-900">AcountBook2</div>
       </div>
       <nav class="flex-1 divide-y divide-gray-100 text-[15px] text-gray-800 overflow-y-auto">
@@ -508,7 +509,7 @@
         </div>
         <div class="py-4 overflow-y-auto space-y-4">
           <div id="memoFullText" class="text-[16px] leading-relaxed text-gray-900 whitespace-pre-wrap break-words select-text"></div>
-          <div id="memoFullImages" class="grid grid-cols-1 gap-3"></div>
+          <div id="memoFullImages" class="grid grid-cols-1 gap-4"></div>
         </div>
         <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-gray-100">
           <button type="button" id="memoFullEditBtn" class="py-2.5 rounded-lg border border-gray-300 text-gray-800 text-[14px] font-medium">수정하기</button>
@@ -546,6 +547,8 @@
     let qrStream = null;
     let qrScanTimer = null;
     let currentZoomScale = 1;
+    let currentZoomImageSrc = '';
+    let currentZoomFilename = '영수증.jpg';
 
     const DAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -587,6 +590,48 @@
       } catch (e) {
         alert('저장 공간이 부족합니다. 오래된 사진 내역을 정리하거나 JSON 백업 후 이용해 주세요.');
       }
+    }
+
+    // ==================== 사진 다운로드 공통 함수 ====================
+    function downloadImageDataUrl(dataUrl, filename) {
+      if (!dataUrl) return;
+      try {
+        const parts = dataUrl.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const bstr = atob(parts[1]);
+        let n = bstr.length;
+        const u8arr = new Uint8Array(n);
+        while (n--) {
+          u8arr[n] = bstr.charCodeAt(n);
+        }
+        const blob = new Blob([u8arr], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename || `영수증_${new Date().toISOString().slice(0, 10)}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+      } catch (e) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = filename || '영수증.jpg';
+        a.click();
+      }
+    }
+
+    function downloadEncodedPhoto(encodedSrc, encodedName) {
+      const src = decodeURIComponent(encodedSrc);
+      const name = encodedName ? decodeURIComponent(encodedName) : `영수증_${new Date().toISOString().slice(0, 10)}.jpg`;
+      downloadImageDataUrl(src, name);
+    }
+
+    function downloadZoomedPhoto() {
+      downloadImageDataUrl(currentZoomImageSrc, currentZoomFilename);
     }
 
     function toggleViewMode() {
@@ -745,9 +790,9 @@
                             <span class="text-[11px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded font-medium">📷 ${imgList.length}</span>
                           ` : ''}
                         </div>
-                        ${memoText ? `
+                        ${memoText || imgList.length > 0 ? `
                           <div class="mt-0.5 flex items-start gap-1.5">
-                            <div class="text-[13px] text-gray-600 line-clamp-2 break-all leading-snug">${escapeHtml(memoText)}</div>
+                            <div class="text-[13px] text-gray-600 line-clamp-2 break-all leading-snug">${escapeHtml(memoText || '첨부된 사진 보기/저장')}</div>
                             ${hasDetail ? `
                               <button
                                 type="button"
@@ -785,23 +830,27 @@
       renderMain();
     }
 
-    // ==================== 사진 2장 첨부: '촬영' / '이미지' 선택 + 확대 보기 ====================
+    // ==================== 사진 2장 첨부: '촬영' / '이미지' 선택 + 확대/저장 ====================
     function renderImagePreviews() {
       const container = document.getElementById('imagePreviewContainer');
       const countLabel = document.getElementById('imageCountLabel');
+      const dateVal = document.getElementById('inputDate').value || new Date().toISOString().slice(0, 10);
       countLabel.textContent = `${currentImages.length} / 2장`;
 
-      let html = currentImages.map((src, idx) => `
-        <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-gray-300 bg-gray-100 shrink-0">
-          <img src="${src}" onclick="openPhotoZoomModal('${encodeURIComponent(src)}')" class="w-full h-full object-cover cursor-pointer" alt="첨부사진 ${idx + 1}" />
-          <button
-            type="button"
-            onclick="removeCurrentImage(${idx})"
-            class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white text-xs flex items-center justify-center"
-            aria-label="사진 삭제"
-          >✕</button>
-        </div>
-      `).join('');
+      let html = currentImages.map((src, idx) => {
+        const fname = encodeURIComponent(`영수증_${dateVal}_${idx + 1}.jpg`);
+        return `
+          <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-gray-300 bg-gray-100 shrink-0">
+            <img src="${src}" onclick="openPhotoZoomModal('${encodeURIComponent(src)}', '${fname}')" class="w-full h-full object-cover cursor-pointer" alt="첨부사진 ${idx + 1}" />
+            <button
+              type="button"
+              onclick="removeCurrentImage(${idx})"
+              class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white text-xs flex items-center justify-center"
+              aria-label="사진 삭제"
+            >✕</button>
+          </div>
+        `;
+      }).join('');
 
       if (currentImages.length < 2) {
         html += `
@@ -898,9 +947,14 @@
       renderImagePreviews();
     }
 
-    // ==================== 사진 확대 뷰어(1x / 2x / 3x) ====================
-    function openPhotoZoomModal(encodedSrc) {
+    // ==================== 사진 확대 뷰어(1x / 2x / 3x) + 다운로드 ====================
+    function openPhotoZoomModal(encodedSrc, encodedName) {
       const src = decodeURIComponent(encodedSrc);
+      currentZoomImageSrc = src;
+      currentZoomFilename = encodedName
+        ? decodeURIComponent(encodedName)
+        : `영수증_${new Date().toISOString().slice(0, 10)}.jpg`;
+
       const imgEl = document.getElementById('zoomTargetImg');
       imgEl.src = src;
       setPhotoZoom(1);
@@ -1097,7 +1151,33 @@
       }
     }
 
-    // ==================== 메모 & 사진 전체 보기 팝업 ====================
+    // ==================== 메모 & 사진 전체 보기 팝업 (사진 개별 저장 포함) ====================
+    function buildFullModalImagesHtml(imgs, dateStr) {
+      const safeDate = dateStr || new Date().toISOString().slice(0, 10);
+      return imgs.map((src, i) => {
+        const fname = encodeURIComponent(`영수증_${safeDate}_${i + 1}.jpg`);
+        const encodedSrc = encodeURIComponent(src);
+        return `
+          <div class="border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
+            <img
+              src="${src}"
+              onclick="openPhotoZoomModal('${encodedSrc}', '${fname}')"
+              class="w-full object-contain max-h-80 bg-gray-50 cursor-zoom-in"
+              alt="첨부사진 ${i + 1}"
+            />
+            <div class="flex items-center justify-between px-3 py-2 bg-white border-t border-gray-100">
+              <span class="text-xs text-gray-500">사진 ${i + 1} (누르면 확대)</span>
+              <button
+                type="button"
+                onclick="downloadEncodedPhoto('${encodedSrc}', '${fname}')"
+                class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded font-semibold active:bg-emerald-100"
+              >📥 이 사진 저장</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function openMemoFullModal(txId) {
       const tx = transactions.find(t => t.id === txId);
       if (!tx) return;
@@ -1106,15 +1186,7 @@
       document.getElementById('memoFullText').textContent = tx.memo || '(메모 내용이 없습니다)';
 
       const imgContainer = document.getElementById('memoFullImages');
-      const imgs = tx.images || [];
-      imgContainer.innerHTML = imgs.map((src, i) => `
-        <img
-          src="${src}"
-          onclick="openPhotoZoomModal('${encodeURIComponent(src)}')"
-          class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50 cursor-zoom-in"
-          alt="첨부사진 ${i + 1}"
-        />
-      `).join('');
+      imgContainer.innerHTML = buildFullModalImagesHtml(tx.images || [], tx.date);
 
       document.getElementById('memoFullEditBtn').onclick = function() {
         closeMemoFullModal();
@@ -1127,19 +1199,14 @@
       const memoVal = document.getElementById('inputMemo').value;
       const catVal = selectedCategory || '미분류';
       const amtVal = amountStr ? `${formatNumber(amountStr)}원` : '';
+      const dateVal = document.getElementById('inputDate').value || new Date().toISOString().slice(0, 10);
+
       document.getElementById('memoFullCategory').textContent = `${catVal} ${amtVal ? '· ' + amtVal : ''}`;
-      document.getElementById('memoFullMeta').textContent = '작성 중인 메모 및 사진 크게 보기';
+      document.getElementById('memoFullMeta').textContent = '작성 중인 메모 및 사진 크게 보기 / 저장';
       document.getElementById('memoFullText').textContent = memoVal || '(입력된 메모가 없습니다)';
 
       const imgContainer = document.getElementById('memoFullImages');
-      imgContainer.innerHTML = currentImages.map((src, i) => `
-        <img
-          src="${src}"
-          onclick="openPhotoZoomModal('${encodeURIComponent(src)}')"
-          class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50 cursor-zoom-in"
-          alt="첨부사진 ${i + 1}"
-        />
-      `).join('');
+      imgContainer.innerHTML = buildFullModalImagesHtml(currentImages, dateVal);
 
       document.getElementById('memoFullEditBtn').onclick = function() {
         closeMemoFullModal();
@@ -1711,8 +1778,8 @@
             배포된 주소를 갤럭시 브라우저에서 열고 <b>현재 페이지 추가 → 홈 화면</b>을 선택합니다.
           </div>
           <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">2. 영수증 사진 촬영/확대 및 알림 활용</div>
-            알림 문구는 <b>알림 자동입력</b>으로 넣고, 영수증은 <b>사진 추가 → 촬영/이미지</b>로 붙인 뒤 눌러서 <b>1x / 2x / 3x</b>로 확대해 보세요.
+            <div class="font-bold text-gray-900 mb-1">2. 영수증 사진 촬영/확대/저장</div>
+            첨부된 사진을 누르면 <b>1x / 2x / 3x</b>로 확대할 수 있고, 상단 <b>저장</b> 또는 전체 보기의 <b>이 사진 저장</b>으로 갤러리(다운로드 폴더)에 저장할 수 있습니다.
           </div>
         </div>
       `;
