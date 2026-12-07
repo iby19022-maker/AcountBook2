@@ -56,7 +56,7 @@
       0%, 100% { top: 12%; }
       50% { top: 84%; }
     }
-    .qr-laser {
+    .scan-laser {
       position: absolute;
       left: 6%;
       right: 6%;
@@ -138,27 +138,33 @@
       <!-- 내역 리스트 -->
       <main id="transactionList" class="flex-1 pb-24 bg-white overflow-y-auto"></main>
 
-      <!-- 우측 하단 플로팅 액션 버튼: [QR·바코드] + [+] -->
-      <div id="fabGroup" class="fixed bottom-6 flex items-center gap-3 z-20" style="right: max(1.25rem, calc(50vw - 220px));">
+      <!-- 우측 하단 플로팅 버튼: [QR] + [바코드] + [+] -->
+      <div id="fabGroup" class="fixed bottom-5 flex items-center gap-2 z-20" style="right: max(1rem, calc(50vw - 224px));">
         <button
           type="button"
-          onclick="openQrScanner()"
-          class="h-14 px-4 rounded-full bg-[#2563eb] active:bg-[#1d4ed8] text-white shadow-lg flex items-center justify-center gap-1.5 font-bold text-[14px]"
-          aria-label="QR 및 바코드 스캔"
+          onclick="openDedicatedScanner('qr')"
+          class="h-13 px-3.5 py-3 rounded-full bg-[#2563eb] active:bg-[#1d4ed8] text-white shadow-lg flex items-center justify-center gap-1 font-bold text-[13.5px]"
+          aria-label="QR코드 스캔"
         >
-          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path stroke-linecap="round" d="M4 6v12M8 6v12M11 6v12M15 6v12M17 6v12M20 6v12"/>
-          </svg>
-          <span>QR·바코드</span>
+          <span>QR</span>
+        </button>
+
+        <button
+          type="button"
+          onclick="openDedicatedScanner('barcode')"
+          class="h-13 px-3.5 py-3 rounded-full bg-[#0f766e] active:bg-[#115e59] text-white shadow-lg flex items-center justify-center gap-1 font-bold text-[13.5px]"
+          aria-label="바코드 스캔"
+        >
+          <span>바코드</span>
         </button>
 
         <button
           type="button"
           onclick="openEntryForm()"
-          class="w-14 h-14 rounded-full bg-[#616161] active:bg-[#424242] text-white shadow-lg flex items-center justify-center"
+          class="w-13 h-13 p-3.5 rounded-full bg-[#616161] active:bg-[#424242] text-white shadow-lg flex items-center justify-center"
           aria-label="내역 추가"
         >
-          <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
           </svg>
         </button>
@@ -176,11 +182,14 @@
           </button>
           <span id="entryHeaderTitle" class="text-[19px] font-medium text-gray-900">지출</span>
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="openQrScanner()" class="text-xs bg-blue-50 text-blue-700 border border-blue-200 font-semibold px-2.5 py-1.5 rounded-lg active:bg-blue-100">
-            📷 QR·바코드 스캔
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openDedicatedScanner('qr')" class="text-xs bg-blue-50 text-blue-700 border border-blue-200 font-semibold px-2.5 py-1.5 rounded-lg active:bg-blue-100">
+            QR
           </button>
-          <button type="button" id="deleteEntryBtn" onclick="deleteCurrentEntry()" class="hidden text-sm text-red-600 font-medium px-2.5 py-1 rounded active:bg-red-50">
+          <button type="button" onclick="openDedicatedScanner('barcode')" class="text-xs bg-teal-50 text-teal-700 border border-teal-200 font-semibold px-2.5 py-1.5 rounded-lg active:bg-teal-100">
+            바코드
+          </button>
+          <button type="button" id="deleteEntryBtn" onclick="deleteCurrentEntry()" class="hidden text-sm text-red-600 font-medium px-2 py-1 rounded active:bg-red-50">
             삭제
           </button>
         </div>
@@ -236,6 +245,7 @@
           ></textarea>
         </div>
 
+        <!-- 사진 첨부 (최대 2장, 촬영/이미지 선택 + 탭 확대) -->
         <div class="flex items-start py-3">
           <div class="w-20 shrink-0 pt-1">
             <div class="text-[15px] text-gray-700">사진</div>
@@ -243,7 +253,10 @@
           </div>
           <div class="flex-1">
             <div class="flex items-center gap-2.5 flex-wrap" id="imagePreviewContainer"></div>
-            <input type="file" id="imageFileInput" accept="image/*" multiple onchange="handleImageUpload(event)" class="hidden" />
+            <!-- 촬영용 input -->
+            <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" onchange="handleImageUpload(event)" class="hidden" />
+            <!-- 갤러리 이미지 선택용 input -->
+            <input type="file" id="galleryImageInput" accept="image/*" multiple onchange="handleImageUpload(event)" class="hidden" />
           </div>
         </div>
       </div>
@@ -284,41 +297,137 @@
       </div>
     </div>
 
-    <!-- ==================== 3. QR 코드 & 바코드 스캐너 모달 ==================== -->
-    <div id="qrScannerModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
-      <header class="flex items-center justify-between px-4 h-14 bg-black/80 text-white z-10">
-        <div class="flex items-center gap-2">
-          <span class="text-[17px] font-bold">QR · 바코드 스캔</span>
-          <span class="text-xs bg-blue-600 px-2 py-0.5 rounded">영수증·상품 인식</span>
+    <!-- ==================== 3. 촬영 / 이미지 선택 팝업 ==================== -->
+    <div id="photoSourceModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end justify-center" onclick="if(event.target===this) closePhotoSourceModal()">
+      <div class="bg-white w-full max-w-[480px] rounded-t-2xl p-5 pb-7 space-y-3">
+        <div class="flex items-center justify-between pb-2 border-b border-gray-100">
+          <span class="text-[16px] font-bold text-gray-900">사진 추가 방식 선택</span>
+          <button type="button" onclick="closePhotoSourceModal()" class="text-gray-400 text-xl px-1">✕</button>
         </div>
-        <button type="button" onclick="closeQrScanner()" class="text-white text-xl px-2 py-1">✕</button>
-      </header>
-
-      <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
-        <video id="qrVideo" playsinline muted class="w-full h-full object-cover"></video>
-        <canvas id="qrCanvas" class="hidden"></canvas>
-        <div class="absolute w-72 h-40 border-2 border-white/85 rounded-2xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]">
-          <div class="qr-laser"></div>
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button type="button" onclick="choosePhotoSource('camera')" class="py-4 rounded-xl bg-blue-50 border border-blue-200 active:bg-blue-100 flex flex-col items-center justify-center gap-1.5 text-blue-800 font-semibold">
+            <span class="text-2xl">📷</span>
+            <span class="text-[15px]">촬영</span>
+          </button>
+          <button type="button" onclick="choosePhotoSource('gallery')" class="py-4 rounded-xl bg-gray-50 border border-gray-300 active:bg-gray-100 flex flex-col items-center justify-center gap-1.5 text-gray-800 font-semibold">
+            <span class="text-2xl">🖼️</span>
+            <span class="text-[15px]">이미지</span>
+          </button>
         </div>
-        <div id="qrStatusText" class="absolute bottom-6 left-4 right-4 text-center text-white text-[13.5px] bg-black/70 py-2.5 px-4 rounded-xl leading-snug">
-          영수증 바코드(가로)나 QR 코드를 사각형 안에 비춰주세요
-        </div>
-      </div>
-
-      <div class="bg-gray-900 p-3.5 border-t border-gray-800 flex gap-2">
-        <input
-          type="text"
-          id="manualQrInput"
-          placeholder="바코드/QR 직접 입력 (예: 16540원 또는 8801234567890)"
-          class="flex-1 bg-gray-800 text-white text-xs rounded-lg px-3 py-2.5 outline-none border border-gray-700"
-        />
-        <button type="button" onclick="applyManualQr()" class="bg-blue-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shrink-0">
-          적용
-        </button>
       </div>
     </div>
 
-    <!-- ==================== 4. 카테고리 선택 바텀시트 ==================== -->
+    <!-- ==================== 4. 별도 QR 전용 스캐너 모달 ==================== -->
+    <div id="qrOnlyModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
+      <header class="flex items-center justify-between px-4 h-14 bg-black/85 text-white z-10">
+        <div class="flex items-center gap-2">
+          <span class="text-[17px] font-bold">QR 코드 전용 스캔</span>
+          <span class="text-xs bg-blue-600 px-2 py-0.5 rounded">정사각형 QR</span>
+        </div>
+        <button type="button" onclick="closeScannerModal('qr')" class="text-white text-xl px-2 py-1">✕</button>
+      </header>
+
+      <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
+        <video id="qrOnlyVideo" playsinline muted class="w-full h-full object-cover"></video>
+        <canvas id="qrOnlyCanvas" class="hidden"></canvas>
+        <div class="absolute w-64 h-64 border-2 border-blue-400 rounded-2xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]">
+          <div class="scan-laser"></div>
+        </div>
+        <div id="qrOnlyStatus" class="absolute bottom-5 left-4 right-4 text-center text-white text-[13.5px] bg-black/75 py-2.5 px-4 rounded-xl">
+          네모난 QR 코드를 사각형 안에 비춰주세요
+        </div>
+      </div>
+
+      <div class="bg-gray-900 p-3 border-t border-gray-800 space-y-2">
+        <div class="flex gap-2">
+          <input
+            type="text"
+            id="manualQrOnlyInput"
+            placeholder="QR 금액/문구 직접 입력 (예: 15800원)"
+            class="flex-1 bg-gray-800 text-white text-xs rounded-lg px-3 py-2.5 outline-none border border-gray-700"
+          />
+          <button type="button" onclick="applyManualCode('qr')" class="bg-blue-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shrink-0">
+            입력
+          </button>
+        </div>
+        <label class="block w-full text-center bg-gray-800 text-gray-200 text-xs py-2 rounded-lg cursor-pointer">
+          QR 사진 파일로 읽기
+          <input type="file" accept="image/*" onchange="scanFromImageFile(event, 'qr')" class="hidden" />
+        </label>
+      </div>
+    </div>
+
+    <!-- ==================== 5. 별도 바코드 전용 스캐너 모달 ==================== -->
+    <div id="barcodeOnlyModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
+      <header class="flex items-center justify-between px-4 h-14 bg-black/85 text-white z-10">
+        <div class="flex items-center gap-2">
+          <span class="text-[17px] font-bold">바코드 전용 스캔</span>
+          <span class="text-xs bg-teal-600 px-2 py-0.5 rounded">영수증·상품 바코드</span>
+        </div>
+        <button type="button" onclick="closeScannerModal('barcode')" class="text-white text-xl px-2 py-1">✕</button>
+      </header>
+
+      <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
+        <video id="barcodeOnlyVideo" playsinline muted class="w-full h-full object-cover"></video>
+        <canvas id="barcodeOnlyCanvas" class="hidden"></canvas>
+        <div class="absolute w-80 h-32 border-2 border-teal-400 rounded-xl pointer-events-none shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]">
+          <div class="scan-laser"></div>
+        </div>
+        <div id="barcodeOnlyStatus" class="absolute bottom-5 left-4 right-4 text-center text-white text-[13.5px] bg-black/75 py-2.5 px-4 rounded-xl">
+          길쭉한 영수증·상품 바코드를 가로 사각형에 맞춰주세요
+        </div>
+      </div>
+
+      <div class="bg-gray-900 p-3 border-t border-gray-800 space-y-2">
+        <div class="flex gap-2">
+          <input
+            type="text"
+            id="manualBarcodeOnlyInput"
+            placeholder="바코드 번호 또는 금액 입력 (예: 880100016540)"
+            class="flex-1 bg-gray-800 text-white text-xs rounded-lg px-3 py-2.5 outline-none border border-gray-700"
+          />
+          <button type="button" onclick="applyManualCode('barcode')" class="bg-teal-600 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shrink-0">
+            입력
+          </button>
+        </div>
+        <label class="block w-full text-center bg-gray-800 text-gray-200 text-xs py-2 rounded-lg cursor-pointer">
+          바코드 사진 파일로 읽기
+          <input type="file" accept="image/*" onchange="scanFromImageFile(event, 'barcode')" class="hidden" />
+        </label>
+      </div>
+    </div>
+
+    <!-- ==================== 6. 사진 확대 보기(돋보기/배율 조절) 모달 ==================== -->
+    <div id="photoZoomModal" class="hidden fixed inset-0 bg-black/90 z-50 flex flex-col">
+      <header class="flex items-center justify-between px-4 h-13 bg-black text-white border-b border-gray-800 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-[15px] font-bold">사진 확대 보기</span>
+          <span id="zoomLevelBadge" class="text-xs bg-white/15 px-2 py-0.5 rounded">1.0x</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="setPhotoZoom(1)" class="px-2.5 py-1 rounded bg-white/15 text-xs font-semibold">1x</button>
+          <button type="button" onclick="setPhotoZoom(2)" class="px-2.5 py-1 rounded bg-blue-600 text-xs font-semibold">2x</button>
+          <button type="button" onclick="setPhotoZoom(3)" class="px-2.5 py-1 rounded bg-indigo-600 text-xs font-semibold">3x</button>
+          <button type="button" onclick="closePhotoZoomModal()" class="text-white text-xl px-2 py-0.5">✕</button>
+        </div>
+      </header>
+
+      <div id="zoomScrollArea" class="flex-1 overflow-auto p-3 flex items-center justify-center">
+        <img
+          id="zoomTargetImg"
+          src=""
+          onclick="toggleTapZoom()"
+          alt="확대 사진"
+          class="max-w-full h-auto rounded transition-transform duration-150 origin-top-left cursor-zoom-in"
+        />
+      </div>
+
+      <div class="px-4 py-2.5 bg-black/90 text-gray-300 text-xs text-center border-t border-gray-800 shrink-0">
+        사진을 누르면 1x → 2x → 3x로 확대됩니다. 손가락이나 화면 스크롤로 작은 글자를 이동해 보세요.
+      </div>
+    </div>
+
+    <!-- ==================== 7. 카테고리 선택 바텀시트 ==================== -->
     <div id="categoryPickerModal" class="hidden fixed inset-0 bg-black/40 z-40 flex items-end justify-center">
       <div class="bg-white w-full max-w-[480px] rounded-t-2xl p-4 pb-6 max-h-[75dvh] flex flex-col">
         <div class="flex items-center justify-between pb-3 border-b border-gray-200">
@@ -332,16 +441,19 @@
       </div>
     </div>
 
-    <!-- ==================== 5. 좌측 슬라이드 메뉴 (≡) ==================== -->
+    <!-- ==================== 8. 좌측 슬라이드 메뉴 (≡) ==================== -->
     <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-black/40 z-40"></div>
     <aside id="sideDrawer" class="fixed top-0 bottom-0 left-0 w-72 bg-white z-50 transform -translate-x-full transition-transform duration-200 flex flex-col shadow-xl" style="left: max(0px, calc(50vw - 240px));">
       <div class="p-5 bg-[#eef5ff] border-b border-blue-100">
-        <div class="text-[13px] text-blue-700 font-medium mb-1">QR·바코드·알림 기록 + 사진 2장</div>
+        <div class="text-[13px] text-blue-700 font-medium mb-1">QR·바코드 분리 스캔 + 사진 2장 확대</div>
         <div class="text-[19px] font-bold text-gray-900">AcountBook2</div>
       </div>
       <nav class="flex-1 divide-y divide-gray-100 text-[15px] text-gray-800 overflow-y-auto">
-        <button type="button" onclick="toggleDrawer(false); openQrScanner();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
-          <span>📷</span><span>QR · 바코드 스캔 입력</span>
+        <button type="button" onclick="toggleDrawer(false); openDedicatedScanner('qr');" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
+          <span>🟦</span><span>QR 코드 전용 스캔</span>
+        </button>
+        <button type="button" onclick="toggleDrawer(false); openDedicatedScanner('barcode');" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
+          <span>🟩</span><span>바코드 전용 스캔</span>
         </button>
         <button type="button" onclick="toggleDrawer(false); toggleViewMode();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
           <span>📊</span><span>가로 표 보기 전환 (일자·금액·메모)</span>
@@ -371,7 +483,7 @@
       </nav>
     </aside>
 
-    <!-- ==================== 6. 우측 상단 더보기 메뉴 (⋮) ==================== -->
+    <!-- ==================== 9. 우측 상단 더보기 메뉴 (⋮) ==================== -->
     <div id="moreMenuOverlay" onclick="toggleMoreMenu(false)" class="hidden fixed inset-0 z-30"></div>
     <div id="moreMenu" class="hidden fixed top-12 right-3 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1.5 z-40 text-[15px] text-gray-800" style="right: max(0.75rem, calc(50vw - 228px));">
       <button type="button" onclick="toggleMoreMenu(false); toggleViewMode();" class="w-full text-left px-4 py-2.5 active:bg-gray-100">가로표 / 목록 전환</button>
@@ -381,7 +493,7 @@
       <button type="button" onclick="toggleMoreMenu(false); exportCSV();" class="w-full text-left px-4 py-2.5 active:bg-gray-100">엑셀 내보내기</button>
     </div>
 
-    <!-- ==================== 7. 메신저 알림 붙여넣기 모달 ==================== -->
+    <!-- ==================== 10. 메신저 알림 붙여넣기 모달 ==================== -->
     <div id="pasteModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div class="bg-white w-full max-w-[440px] rounded-xl p-5 shadow-xl">
         <div class="flex items-center justify-between mb-3">
@@ -392,13 +504,6 @@
           카카오톡, 문자, 은행 알림 문구를 붙여넣으면 <b>수입/지출, 금액, 날짜, 메모 전체</b>가 자동으로 채워집니다.
         </p>
         <textarea id="rawSmsInput" rows="4" placeholder="예: 농협 출금 16,540원 12/04 21:23 하나로마트" class="w-full border border-gray-300 rounded-lg p-3 text-[14px] outline-none focus:border-gray-600 mb-3"></textarea>
-        
-        <div class="flex flex-wrap gap-1.5 mb-4">
-          <button type="button" onclick="fillSampleSms('농협 출금16,540원 12/04 21:23 하나로마트 산본점 장보기')" class="text-xs bg-gray-100 px-2.5 py-1.5 rounded text-gray-700">샘플1: 농협출금</button>
-          <button type="button" onclick="fillSampleSms('[KB국민] 83,000원 일시불 승인 산본갈비집 가족외식 12/03 13:22')" class="text-xs bg-gray-100 px-2.5 py-1.5 rounded text-gray-700">샘플2: 카드승인</button>
-          <button type="button" onclick="fillSampleSms('신한 입금 2,500,000원 12월 급여 이체 12/05 09:00')" class="text-xs bg-gray-100 px-2.5 py-1.5 rounded text-gray-700">샘플3: 입금</button>
-        </div>
-
         <div class="grid grid-cols-2 gap-2.5">
           <button type="button" onclick="closePasteModal()" class="py-2.5 rounded-lg border border-gray-300 text-gray-700 text-[14px] font-medium">취소</button>
           <button type="button" onclick="parseAndApplySms()" class="py-2.5 rounded-lg bg-[#424242] text-white text-[14px] font-medium">자동 추출 후 입력</button>
@@ -406,7 +511,7 @@
       </div>
     </div>
 
-    <!-- ==================== 8. 카테고리 편집 모달 ==================== -->
+    <!-- ==================== 11. 카테고리 편집 모달 ==================== -->
     <div id="categoryManagerModal" class="hidden fixed inset-0 bg-white z-50 flex flex-col max-w-[480px] mx-auto">
       <header class="flex items-center justify-between px-4 h-14 border-b border-gray-200">
         <div class="flex items-center gap-3">
@@ -433,7 +538,7 @@
       <div id="categoryManagerList" class="flex-1 overflow-y-auto divide-y divide-gray-200 px-4"></div>
     </div>
 
-    <!-- ==================== 9. 검색 & 통계 모달 ==================== -->
+    <!-- ==================== 12. 검색 & 통계 모달 ==================== -->
     <div id="extraModal" class="hidden fixed inset-0 bg-white z-50 flex flex-col max-w-[480px] mx-auto">
       <header class="flex items-center justify-between px-4 h-14 border-b border-gray-200">
         <div class="flex items-center gap-3">
@@ -448,7 +553,7 @@
       <div id="extraModalBody" class="flex-1 overflow-y-auto p-4"></div>
     </div>
 
-    <!-- ==================== 10. 메모 & 첨부사진 전체 보기 모달 ==================== -->
+    <!-- ==================== 13. 메모 & 첨부사진 전체 보기 모달 ==================== -->
     <div id="memoFullModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onclick="if(event.target===this) closeMemoFullModal()">
       <div class="bg-white w-full max-w-[460px] rounded-xl p-5 shadow-xl flex flex-col max-h-[85dvh]">
         <div class="flex items-center justify-between pb-3 border-b border-gray-200">
@@ -495,8 +600,10 @@
     let currentImages = [];
     let catMgrType = 'expense';
 
-    let qrStream = null;
-    let qrScanTimer = null;
+    // 분리된 QR / 바코드 카메라 상태
+    let activeStream = null;
+    let activeScanTimer = null;
+    let currentZoomScale = 1;
 
     const DAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -549,11 +656,11 @@
       if (viewMode === 'table') {
         appEl.classList.add('wide-mode');
         btnEl.textContent = '기본 목록';
-        fabEl.style.right = 'max(1.25rem, calc(50vw - 460px))';
+        fabEl.style.right = 'max(1rem, calc(50vw - 464px))';
       } else {
         appEl.classList.remove('wide-mode');
         btnEl.textContent = '가로표 보기';
-        fabEl.style.right = 'max(1.25rem, calc(50vw - 220px))';
+        fabEl.style.right = 'max(1rem, calc(50vw - 224px))';
       }
       renderMain();
     }
@@ -586,7 +693,7 @@
         listEl.innerHTML = `
           <div class="py-20 text-center text-gray-400 text-[15px]">
             등록된 내역이 없습니다.<br/>
-            <span class="text-xs mt-1.5 inline-block">우측 하단 [QR·바코드] 스캔 또는 [+] 버튼을 눌러 시작하세요.</span>
+            <span class="text-xs mt-1.5 inline-block">우측 하단 [QR], [바코드], [+] 버튼으로 바로 기록해 보세요.</span>
           </div>
         `;
         return;
@@ -736,6 +843,7 @@
       renderMain();
     }
 
+    // ==================== 사진 2장 첨부: '촬영' / '이미지' 선택 + 확대 보기 ====================
     function renderImagePreviews() {
       const container = document.getElementById('imagePreviewContainer');
       const countLabel = document.getElementById('imageCountLabel');
@@ -743,7 +851,7 @@
 
       let html = currentImages.map((src, idx) => `
         <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-gray-300 bg-gray-100 shrink-0">
-          <img src="${src}" onclick="openMemoZoomModal()" class="w-full h-full object-cover cursor-pointer" alt="첨부사진 ${idx + 1}" />
+          <img src="${src}" onclick="openPhotoZoomModal('${encodeURIComponent(src)}')" class="w-full h-full object-cover cursor-pointer" alt="첨부사진 ${idx + 1}" />
           <button
             type="button"
             onclick="removeCurrentImage(${idx})"
@@ -757,11 +865,11 @@
         html += `
           <button
             type="button"
-            onclick="triggerImagePicker()"
-            class="w-20 h-20 rounded-lg border-2 border-dashed border-gray-300 active:bg-gray-50 flex flex-col items-center justify-center text-gray-500 shrink-0"
+            onclick="openPhotoSourceModal()"
+            class="w-20 h-20 rounded-lg border-2 border-dashed border-gray-300 active:bg-gray-50 flex flex-col items-center justify-center text-gray-600 shrink-0"
           >
             <span class="text-xl leading-none">+</span>
-            <span class="text-[11px] mt-1">사진 추가</span>
+            <span class="text-[11px] mt-1 font-medium">사진 추가</span>
           </button>
         `;
       }
@@ -769,10 +877,29 @@
       container.innerHTML = html;
     }
 
-    function triggerImagePicker() {
-      const input = document.getElementById('imageFileInput');
-      input.value = '';
-      input.click();
+    function openPhotoSourceModal() {
+      if (currentImages.length >= 2) {
+        alert('사진은 최대 2장까지 첨부할 수 있습니다.');
+        return;
+      }
+      document.getElementById('photoSourceModal').classList.remove('hidden');
+    }
+
+    function closePhotoSourceModal() {
+      document.getElementById('photoSourceModal').classList.add('hidden');
+    }
+
+    function choosePhotoSource(sourceType) {
+      closePhotoSourceModal();
+      if (sourceType === 'camera') {
+        const camInput = document.getElementById('cameraCaptureInput');
+        camInput.value = '';
+        camInput.click();
+      } else {
+        const galInput = document.getElementById('galleryImageInput');
+        galInput.value = '';
+        galInput.click();
+      }
     }
 
     function removeCurrentImage(idx) {
@@ -786,7 +913,8 @@
         reader.onload = function(e) {
           const img = new Image();
           img.onload = function() {
-            const maxDim = 900;
+            // 작은 글씨도 확대해서 볼 수 있도록 최대 1400px 선명도 유지
+            const maxDim = 1400;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -803,7 +931,7 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.78));
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
           };
           img.src = e.target.result;
         };
@@ -829,6 +957,37 @@
       renderImagePreviews();
     }
 
+    // ==================== 사진 확대 뷰어(1x / 2x / 3x + 탭 토글) ====================
+    function openPhotoZoomModal(encodedSrc) {
+      const src = decodeURIComponent(encodedSrc);
+      const imgEl = document.getElementById('zoomTargetImg');
+      imgEl.src = src;
+      setPhotoZoom(1);
+      document.getElementById('photoZoomModal').classList.remove('hidden');
+      document.getElementById('zoomScrollArea').scrollTop = 0;
+      document.getElementById('zoomScrollArea').scrollLeft = 0;
+    }
+
+    function closePhotoZoomModal() {
+      document.getElementById('photoZoomModal').classList.add('hidden');
+    }
+
+    function setPhotoZoom(scale) {
+      currentZoomScale = scale;
+      const imgEl = document.getElementById('zoomTargetImg');
+      const badge = document.getElementById('zoomLevelBadge');
+      imgEl.style.transform = `scale(${scale})`;
+      imgEl.style.marginBottom = scale > 1 ? `${(scale - 1) * 180}px` : '0px';
+      imgEl.style.marginRight = scale > 1 ? `${(scale - 1) * 180}px` : '0px';
+      badge.textContent = `${scale}.0x`;
+    }
+
+    function toggleTapZoom() {
+      const nextScale = currentZoomScale === 1 ? 2 : (currentZoomScale === 2 ? 3 : 1);
+      setPhotoZoom(nextScale);
+    }
+
+    // ==================== 별도 QR 스캐너 / 별도 바코드 스캐너 ====================
     function parseCodePayload(rawData) {
       const text = String(rawData || '').trim();
       let amount = 0;
@@ -876,7 +1035,7 @@
       if (memoHint) {
         memoHint = `${memoHint} / 구입물품: `;
       } else if (!text.startsWith('http')) {
-        memoHint = `[코드 ${text}] 구입물품: `;
+        memoHint = `[${text}] 구입물품: `;
       } else {
         memoHint = '구입물품: ';
       }
@@ -884,57 +1043,113 @@
       return { type: 'expense', amount, memo: memoHint, fromQr: true };
     }
 
-    async function openQrScanner() {
-      const modal = document.getElementById('qrScannerModal');
-      const video = document.getElementById('qrVideo');
-      const statusEl = document.getElementById('qrStatusText');
-      closeQrScanner(false);
+    async function openDedicatedScanner(mode) {
+      closeScannerModal('all');
+
+      const isQr = mode === 'qr';
+      const modalId = isQr ? 'qrOnlyModal' : 'barcodeOnlyModal';
+      const videoId = isQr ? 'qrOnlyVideo' : 'barcodeOnlyVideo';
+      const canvasId = isQr ? 'qrOnlyCanvas' : 'barcodeOnlyCanvas';
+      const statusId = isQr ? 'qrOnlyStatus' : 'barcodeOnlyStatus';
+      const formats = isQr
+        ? ['qr_code']
+        : ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf'];
+
+      const modal = document.getElementById(modalId);
+      const video = document.getElementById(videoId);
+      const canvas = document.getElementById(canvasId);
+      const statusEl = document.getElementById(statusId);
+
       modal.classList.remove('hidden');
-      statusEl.textContent = '카메라를 켜는 중입니다...';
+      statusEl.textContent = isQr ? 'QR 카메라를 켜는 중입니다...' : '바코드 카메라를 켜는 중입니다...';
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        statusEl.textContent = '이 환경에서는 카메라를 지원하지 않습니다. 아래 칸에 직접 입력해 주세요.';
+        statusEl.textContent = '이 환경에서는 카메라를 사용할 수 없습니다. 아래 입력칸이나 사진 파일로 읽어보세요.';
         return;
       }
 
       try {
-        qrStream = await navigator.mediaDevices.getUserMedia({
+        activeStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false
         });
-        video.srcObject = qrStream;
+        video.srcObject = activeStream;
         await video.play();
 
         if ('BarcodeDetector' in window) {
-          const detector = new window.BarcodeDetector({
-            formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e']
-          });
-          const canvas = document.getElementById('qrCanvas');
+          const detector = new window.BarcodeDetector({ formats });
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          statusEl.textContent = '영수증 바코드(가로)나 QR 코드를 사각형 안에 비춰주세요';
+          statusEl.textContent = isQr
+            ? '네모난 QR 코드를 사각형 안에 비춰주세요'
+            : '영수증·상품 바코드를 가로 사각형에 맞춰주세요';
 
-          qrScanTimer = setInterval(async () => {
+          activeScanTimer = setInterval(async () => {
             if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
             canvas.width = video.videoWidth;
             canvas.height = video.videoHeight;
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             try {
-              const codes = await detector.detect(canvas);
-              if (codes && codes.length > 0 && codes[0].rawValue) {
-                handleDetectedCode(codes[0].rawValue);
+              const items = await detector.detect(canvas);
+              if (items && items.length > 0 && items[0].rawValue) {
+                handleScannedValue(items[0].rawValue, mode);
               }
             } catch (e) {}
           }, 250);
         } else {
-          statusEl.textContent = '카메라 화면이 열렸습니다. 아래 칸에 바코드/QR 값을 입력하거나 적용을 누르세요.';
+          statusEl.textContent = '카메라가 열렸습니다. 아래 입력칸에 값을 입력하거나 사진 파일을 선택해 주세요.';
         }
       } catch (err) {
-        statusEl.textContent = '카메라 권한이 없거나 열 수 없습니다. 아래 칸에 직접 입력해 주세요.';
+        statusEl.textContent = '카메라 권한이 없거나 열 수 없습니다. 아래 입력칸이나 사진 파일을 이용해 주세요.';
       }
     }
 
-    function handleDetectedCode(rawValue) {
-      closeQrScanner(true);
+    async function scanFromImageFile(event, mode) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const isQr = mode === 'qr';
+      const formats = isQr
+        ? ['qr_code']
+        : ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf'];
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+
+          if ('BarcodeDetector' in window) {
+            try {
+              const detector = new window.BarcodeDetector({ formats });
+              const results = await detector.detect(canvas);
+              if (results && results.length > 0 && results[0].rawValue) {
+                handleScannedValue(results[0].rawValue, mode);
+                return;
+              }
+            } catch (err) {}
+          }
+          alert('사진에서 코드를 자동으로 찾지 못했습니다. 아래 입력칸에 금액이나 번호를 직접 입력해 주세요.');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyManualCode(mode) {
+      const inputId = mode === 'qr' ? 'manualQrOnlyInput' : 'manualBarcodeOnlyInput';
+      const inp = document.getElementById(inputId);
+      const val = (inp.value || '').trim();
+      if (!val) return;
+      inp.value = '';
+      handleScannedValue(val, mode);
+    }
+
+    function handleScannedValue(rawValue, mode) {
+      closeScannerModal('all');
       const parsed = parseCodePayload(rawValue);
 
       const isEntryOpen = !document.getElementById('entryView').classList.contains('hidden');
@@ -955,31 +1170,28 @@
       }
     }
 
-    function applyManualQr() {
-      const val = document.getElementById('manualQrInput').value.trim();
-      if (!val) return;
-      document.getElementById('manualQrInput').value = '';
-      handleDetectedCode(val);
-    }
-
-    function closeQrScanner(hideModal = true) {
-      if (qrScanTimer) {
-        clearInterval(qrScanTimer);
-        qrScanTimer = null;
+    function closeScannerModal(target = 'all') {
+      if (activeScanTimer) {
+        clearInterval(activeScanTimer);
+        activeScanTimer = null;
       }
-      if (qrStream) {
-        qrStream.getTracks().forEach(track => track.stop());
-        qrStream = null;
+      if (activeStream) {
+        activeStream.getTracks().forEach(t => t.stop());
+        activeStream = null;
       }
-      const video = document.getElementById('qrVideo');
-      if (video && video.srcObject) {
-        video.srcObject = null;
+      ['qrOnlyVideo', 'barcodeOnlyVideo'].forEach(vid => {
+        const v = document.getElementById(vid);
+        if (v && v.srcObject) v.srcObject = null;
+      });
+      if (target === 'qr' || target === 'all') {
+        document.getElementById('qrOnlyModal').classList.add('hidden');
       }
-      if (hideModal) {
-        document.getElementById('qrScannerModal').classList.add('hidden');
+      if (target === 'barcode' || target === 'all') {
+        document.getElementById('barcodeOnlyModal').classList.add('hidden');
       }
     }
 
+    // ==================== 메모 & 사진 전체 보기 팝업 ====================
     function openMemoFullModal(txId) {
       const tx = transactions.find(t => t.id === txId);
       if (!tx) return;
@@ -990,7 +1202,12 @@
       const imgContainer = document.getElementById('memoFullImages');
       const imgs = tx.images || [];
       imgContainer.innerHTML = imgs.map((src, i) => `
-        <img src="${src}" class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50" alt="첨부사진 ${i + 1}" />
+        <img
+          src="${src}"
+          onclick="openPhotoZoomModal('${encodeURIComponent(src)}')"
+          class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50 cursor-zoom-in"
+          alt="첨부사진 ${i + 1}"
+        />
       `).join('');
 
       document.getElementById('memoFullEditBtn').onclick = function() {
@@ -1010,7 +1227,12 @@
 
       const imgContainer = document.getElementById('memoFullImages');
       imgContainer.innerHTML = currentImages.map((src, i) => `
-        <img src="${src}" class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50" alt="첨부사진 ${i + 1}" />
+        <img
+          src="${src}"
+          onclick="openPhotoZoomModal('${encodeURIComponent(src)}')"
+          class="w-full rounded-lg border border-gray-200 object-contain max-h-80 bg-gray-50 cursor-zoom-in"
+          alt="첨부사진 ${i + 1}"
+        />
       `).join('');
 
       document.getElementById('memoFullEditBtn').onclick = function() {
@@ -1029,6 +1251,7 @@
       el.style.height = Math.min(el.scrollHeight, 180) + 'px';
     }
 
+    // ==================== 입력 / 수정 화면 제어 ====================
     function openEntryForm(txId = null, prefill = null) {
       editingId = txId;
       document.getElementById('mainView').classList.add('hidden');
@@ -1237,6 +1460,7 @@
       }
     }
 
+    // ==================== 카테고리 선택 & 관리 ====================
     function openCategoryPicker() {
       const list = categories[entryType] || [];
       const grid = document.getElementById('categoryGrid');
@@ -1313,6 +1537,7 @@
       renderCategoryManagerList();
     }
 
+    // ==================== 메신저 알림 자동 파싱 ====================
     function parseNotificationText(rawText) {
       const cleanLines = rawText
         .split('\n')
@@ -1381,10 +1606,6 @@
       document.getElementById('pasteModal').classList.add('hidden');
     }
 
-    function fillSampleSms(sample) {
-      document.getElementById('rawSmsInput').value = sample;
-    }
-
     function parseAndApplySms() {
       const raw = document.getElementById('rawSmsInput').value.trim();
       if (!raw) {
@@ -1396,6 +1617,7 @@
       openEntryForm(null, parsed);
     }
 
+    // ==================== 드로어 / 더보기 / 검색 / 통계 ====================
     function toggleDrawer(show) {
       const drawer = document.getElementById('sideDrawer');
       const overlay = document.getElementById('drawerOverlay');
@@ -1579,16 +1801,12 @@
       document.getElementById('extraModalBody').innerHTML = `
         <div class="space-y-4 text-[14px] text-gray-700 leading-relaxed">
           <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">1. 카카오톡 창이 아닌 삼성 인터넷/Chrome으로 열기</div>
-            카톡에서 링크를 누르셨다면 우측 하단 <b>⋮ → 다른 브라우저로 열기</b>를 눌러 삼성 인터넷이나 Chrome으로 엽니다.
+            <div class="font-bold text-gray-900 mb-1">1. 삼성 인터넷 또는 Chrome으로 열기</div>
+            배포된 주소를 갤럭시 브라우저에서 열고 <b>현재 페이지 추가 → 홈 화면</b>을 선택합니다.
           </div>
           <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">2. 홈 화면에 추가 누르기</div>
-            브라우저 메뉴에서 <b>현재 페이지 추가 → 홈 화면</b>(또는 <b>앱 설치</b>)을 선택합니다.
-          </div>
-          <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">3. 주소창 없는 독립 앱으로 실행</div>
-            홈 화면에 생긴 <b>AcountBook2</b> 아이콘으로 실행하면 상단·하단 브라우저 바 없이 꽉 찬 앱 화면으로 열립니다.
+            <div class="font-bold text-gray-900 mb-1">2. 사진 확대 및 스캔 활용</div>
+            첨부된 사진을 누르면 <b>1x / 2x / 3x</b>로 확대할 수 있어 영수증의 작은 글자도 편하게 읽을 수 있습니다.
           </div>
         </div>
       `;
