@@ -119,6 +119,12 @@
         </button>
       </div>
 
+      <!-- 클라우드 동기화 상태 바 -->
+      <div id="syncStatusBar" class="px-3.5 py-1.5 bg-emerald-50/80 border-b border-emerald-100 flex items-center justify-between text-[11.5px] text-emerald-800">
+        <span id="syncStatusText">☁️ 구글 시트 클라우드 연결 준비됨</span>
+        <button type="button" onclick="syncFromCloud(true)" class="underline font-semibold text-emerald-900">시트에서 불러오기</button>
+      </div>
+
       <!-- 수입 / 지출 / 차액 요약 -->
       <section class="grid grid-cols-3 py-3.5 bg-white border-b border-gray-200 text-center">
         <div>
@@ -233,7 +239,6 @@
           ></textarea>
         </div>
 
-        <!-- 사진 첨부 (최대 2장, 촬영/이미지 선택 + 탭 확대/저장) -->
         <div class="flex items-start py-3">
           <div class="w-20 shrink-0 pt-1">
             <div class="text-[15px] text-gray-700">사진</div>
@@ -392,10 +397,13 @@
     <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-black/40 z-40"></div>
     <aside id="sideDrawer" class="fixed top-0 bottom-0 left-0 w-72 bg-white z-50 transform -translate-x-full transition-transform duration-200 flex flex-col shadow-xl" style="left: max(0px, calc(50vw - 240px));">
       <div class="p-5 bg-[#eef5ff] border-b border-blue-100">
-        <div class="text-[13px] text-blue-700 font-medium mb-1">영수증 사진 촬영/확대/저장 + 알림 입력</div>
+        <div class="text-[13px] text-blue-700 font-medium mb-1">구글 시트 클라우드 자동 저장</div>
         <div class="text-[19px] font-bold text-gray-900">AcountBook2</div>
       </div>
       <nav class="flex-1 divide-y divide-gray-100 text-[15px] text-gray-800 overflow-y-auto">
+        <button type="button" onclick="toggleDrawer(false); syncFromCloud(true);" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
+          <span>☁️</span><span>구글 시트에서 최신 내역 불러오기</span>
+        </button>
         <button type="button" onclick="toggleDrawer(false); openPasteModal();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
           <span>📩</span><span>메신저·카드 알림 자동입력</span>
         </button>
@@ -415,7 +423,7 @@
           <span>📥</span><span>엑셀(CSV) 내보내기</span>
         </button>
         <button type="button" onclick="toggleDrawer(false); backupData();" class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left">
-          <span>☁️</span><span>데이터 백업 (JSON 저장)</span>
+          <span>💾</span><span>데이터 백업 (JSON 저장)</span>
         </button>
         <label class="w-full flex items-center gap-4 px-5 py-4 active:bg-gray-100 text-left cursor-pointer">
           <span>📂</span><span>데이터 복원 (JSON 불러오기)</span>
@@ -430,6 +438,7 @@
     <!-- ==================== 8. 우측 상단 더보기 메뉴 (⋮) ==================== -->
     <div id="moreMenuOverlay" onclick="toggleMoreMenu(false)" class="hidden fixed inset-0 z-30"></div>
     <div id="moreMenu" class="hidden fixed top-12 right-3 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1.5 z-40 text-[15px] text-gray-800" style="right: max(0.75rem, calc(50vw - 228px));">
+      <button type="button" onclick="toggleMoreMenu(false); syncFromCloud(true);" class="w-full text-left px-4 py-2.5 active:bg-gray-100">시트 불러오기</button>
       <button type="button" onclick="toggleMoreMenu(false); toggleViewMode();" class="w-full text-left px-4 py-2.5 active:bg-gray-100">가로표 / 목록 전환</button>
       <button type="button" onclick="toggleMoreMenu(false); openSearchModal();" class="w-full text-left px-4 py-2.5 active:bg-gray-100">검색</button>
       <button type="button" onclick="toggleMoreMenu(false); openStatsModal();" class="w-full text-left px-4 py-2.5 active:bg-gray-100">통계 / 차트</button>
@@ -520,6 +529,9 @@
   </div>
 
   <script>
+    // 여기에 Google Apps Script에서 받은 웹 앱 URL을 넣으세요.
+    const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbx5lhXNGwLg5_0m474qHq7g0WO1lKhdPct1W6rUIrrsPqo9aRaXSrx1XtcRmYIjuKFb/exec';
+
     const STORAGE_KEY_TX = 'acountbook2_transactions_v1';
     const STORAGE_KEY_CAT = 'acountbook2_categories_v1';
 
@@ -560,6 +572,66 @@
       });
     }
 
+    function setSyncStatus(msg, isError = false) {
+      const bar = document.getElementById('syncStatusBar');
+      const txt = document.getElementById('syncStatusText');
+      if (!bar || !txt) return;
+      txt.textContent = msg;
+      if (isError) {
+        bar.className = 'px-3.5 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between text-[11.5px] text-amber-900';
+      } else {
+        bar.className = 'px-3.5 py-1.5 bg-emerald-50/80 border-b border-emerald-100 flex items-center justify-between text-[11.5px] text-emerald-800';
+      }
+    }
+
+    async function pushToCloud() {
+      if (!CLOUD_SYNC_URL || !CLOUD_SYNC_URL.startsWith('http')) {
+        setSyncStatus('⚠️ 클라우드 URL 미설정 (기기 내 저장만 됨)', true);
+        return;
+      }
+      try {
+        setSyncStatus('☁️ 구글 시트에 저장 중...');
+        await fetch(CLOUD_SYNC_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ transactions, categories })
+        });
+        setSyncStatus('☁️ 구글 시트에 영구 저장됨');
+      } catch (err) {
+        setSyncStatus('⚠️ 시트 전송 대기 중 (기기에 임시 저장됨)', true);
+      }
+    }
+
+    async function syncFromCloud(showAlert = false) {
+      if (!CLOUD_SYNC_URL || !CLOUD_SYNC_URL.startsWith('http')) {
+        if (showAlert) alert('먼저 코드의 CLOUD_SYNC_URL에 구글 시트 웹 앱 주소를 넣어 주세요.');
+        setSyncStatus('⚠️ 클라우드 URL 미설정 (기기 내 저장만 됨)', true);
+        return;
+      }
+      try {
+        setSyncStatus('☁️ 구글 시트에서 불러오는 중...');
+        const res = await fetch(CLOUD_SYNC_URL + '?t=' + Date.now());
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.transactions)) {
+          if (data.transactions.length > 0 || transactions.length === 0) {
+            transactions = data.transactions;
+            localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+          }
+          if (data.categories) {
+            categories = data.categories;
+            localStorage.setItem(STORAGE_KEY_CAT, JSON.stringify(categories));
+          }
+          renderMain();
+          setSyncStatus('☁️ 구글 시트 동기화 완료');
+          if (showAlert) alert('구글 시트에서 최신 내역을 불러왔습니다.');
+        }
+      } catch (err) {
+        setSyncStatus('⚠️ 시트 불러오기 실패 (기기 저장본 표시 중)', true);
+        if (showAlert) alert('구글 시트 연결에 실패했습니다. 웹 앱 주소와 액세스 권한(모든 사용자)을 확인해 주세요.');
+      }
+    }
+
     function formatNumber(num) {
       return Number(num || 0).toLocaleString('ko-KR');
     }
@@ -588,11 +660,11 @@
         localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
         localStorage.setItem(STORAGE_KEY_CAT, JSON.stringify(categories));
       } catch (e) {
-        alert('저장 공간이 부족합니다. 오래된 사진 내역을 정리하거나 JSON 백업 후 이용해 주세요.');
+        alert('기기 임시 저장 공간이 가득 찼습니다. 구글 시트 백업을 확인하고 오래된 사진을 정리해 주세요.');
       }
+      pushToCloud();
     }
 
-    // ==================== 사진 다운로드 공통 함수 ====================
     function downloadImageDataUrl(dataUrl, filename) {
       if (!dataUrl) return;
       try {
@@ -657,17 +729,17 @@
 
       const monthPrefix = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
       const monthlyItems = transactions
-        .filter(tx => tx.date.startsWith(monthPrefix))
+        .filter(tx => String(tx.date || '').startsWith(monthPrefix))
         .sort((a, b) => {
-          if (a.date !== b.date) return b.date.localeCompare(a.date);
-          return b.time.localeCompare(a.time);
+          if (a.date !== b.date) return String(b.date).localeCompare(String(a.date));
+          return String(b.time || '').localeCompare(String(a.time || ''));
         });
 
       let incomeSum = 0;
       let expenseSum = 0;
       monthlyItems.forEach(tx => {
-        if (tx.type === 'income') incomeSum += tx.amount;
-        else if (tx.type === 'expense') expenseSum += tx.amount;
+        if (tx.type === 'income') incomeSum += Number(tx.amount) || 0;
+        else if (tx.type === 'expense') expenseSum += Number(tx.amount) || 0;
       });
       const balance = incomeSum - expenseSum;
 
@@ -680,7 +752,7 @@
         listEl.innerHTML = `
           <div class="py-20 text-center text-gray-400 text-[15px]">
             등록된 내역이 없습니다.<br/>
-            <span class="text-xs mt-1.5 inline-block">[+] 버튼으로 입력하거나 [알림 자동입력]을 눌러 시작하세요.</span>
+            <span class="text-xs mt-1.5 inline-block">[+] 버튼으로 입력하거나 [시트에서 불러오기]를 눌러 확인하세요.</span>
           </div>
         `;
         return;
@@ -758,11 +830,11 @@
 
         let dayNet = 0;
         items.forEach(it => {
-          if (it.type === 'income') dayNet += it.amount;
-          else if (it.type === 'expense') dayNet -= it.amount;
+          if (it.type === 'income') dayNet += Number(it.amount) || 0;
+          else if (it.type === 'expense') dayNet -= Number(it.amount) || 0;
         });
 
-        const dayTotalAbs = items.reduce((acc, it) => acc + (it.type === 'expense' ? it.amount : 0), 0);
+        const dayTotalAbs = items.reduce((acc, it) => acc + (it.type === 'expense' ? (Number(it.amount) || 0) : 0), 0);
         const dayHeaderAmount = dayTotalAbs > 0 ? `${formatNumber(dayTotalAbs)}원` : `${formatNumber(Math.abs(dayNet))}원`;
         const dayHeaderColor = dayTotalAbs > 0 ? 'text-[#dc2626]' : 'text-[#2563eb]';
 
@@ -830,7 +902,6 @@
       renderMain();
     }
 
-    // ==================== 사진 2장 첨부: '촬영' / '이미지' 선택 + 확대/저장 ====================
     function renderImagePreviews() {
       const container = document.getElementById('imagePreviewContainer');
       const countLabel = document.getElementById('imageCountLabel');
@@ -904,7 +975,7 @@
         reader.onload = function(e) {
           const img = new Image();
           img.onload = function() {
-            const maxDim = 1400;
+            const maxDim = 1200;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -921,7 +992,7 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.85));
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
           };
           img.src = e.target.result;
         };
@@ -947,7 +1018,6 @@
       renderImagePreviews();
     }
 
-    // ==================== 사진 확대 뷰어(1x / 2x / 3x) + 다운로드 ====================
     function openPhotoZoomModal(encodedSrc, encodedName) {
       const src = decodeURIComponent(encodedSrc);
       currentZoomImageSrc = src;
@@ -982,7 +1052,6 @@
       setPhotoZoom(nextScale);
     }
 
-    // ==================== QR 코드 스캐너 ====================
     function parseQrPayload(rawData) {
       const text = String(rawData || '').trim();
       let amount = 0;
@@ -1151,7 +1220,6 @@
       }
     }
 
-    // ==================== 메모 & 사진 전체 보기 팝업 (사진 개별 저장 포함) ====================
     function buildFullModalImagesHtml(imgs, dateStr) {
       const safeDate = dateStr || new Date().toISOString().slice(0, 10);
       return imgs.map((src, i) => {
@@ -1224,7 +1292,6 @@
       el.style.height = Math.min(el.scrollHeight, 180) + 'px';
     }
 
-    // ==================== 입력 / 수정 화면 제어 ====================
     function openEntryForm(txId = null, prefill = null) {
       editingId = txId;
       document.getElementById('mainView').classList.add('hidden');
@@ -1433,7 +1500,6 @@
       }
     }
 
-    // ==================== 카테고리 선택 & 관리 ====================
     function openCategoryPicker() {
       const list = categories[entryType] || [];
       const grid = document.getElementById('categoryGrid');
@@ -1510,7 +1576,6 @@
       renderCategoryManagerList();
     }
 
-    // ==================== 메신저 알림 자동 파싱 ====================
     function parseNotificationText(rawText) {
       const cleanLines = rawText
         .split('\n')
@@ -1590,7 +1655,6 @@
       openEntryForm(null, parsed);
     }
 
-    // ==================== 드로어 / 더보기 / 검색 / 통계 ====================
     function toggleDrawer(show) {
       const drawer = document.getElementById('sideDrawer');
       const overlay = document.getElementById('drawerOverlay');
@@ -1778,8 +1842,8 @@
             배포된 주소를 갤럭시 브라우저에서 열고 <b>현재 페이지 추가 → 홈 화면</b>을 선택합니다.
           </div>
           <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">2. 영수증 사진 촬영/확대/저장</div>
-            첨부된 사진을 누르면 <b>1x / 2x / 3x</b>로 확대할 수 있고, 상단 <b>저장</b> 또는 전체 보기의 <b>이 사진 저장</b>으로 갤러리(다운로드 폴더)에 저장할 수 있습니다.
+            <div class="font-bold text-gray-900 mb-1">2. 구글 시트 자동 백업</div>
+            내역을 저장하면 연결된 구글 시트에 자동으로 기록되어, 스마트폰을 바꾸거나 브라우저를 비워도 내역이 남습니다.
           </div>
         </div>
       `;
@@ -1791,6 +1855,7 @@
     }
 
     renderMain();
+    syncFromCloud(false);
   </script>
 </body>
 </html>
