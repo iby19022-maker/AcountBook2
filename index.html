@@ -244,8 +244,15 @@
             <div class="text-[15px] text-gray-700">사진</div>
             <div id="imageCountLabel" class="text-[11px] text-gray-400 mt-0.5">0 / 2장</div>
           </div>
-          <div class="flex-1">
+          <div class="flex-1 space-y-2">
             <div class="flex items-center gap-2.5 flex-wrap" id="imagePreviewContainer"></div>
+            <button
+              type="button"
+              onclick="openPhonePhotoLinker()"
+              class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 active:bg-slate-200 text-slate-800 border border-slate-300 px-2.5 py-1.5 rounded-lg font-medium"
+            >
+              <span>📱 스마트폰 사진 파일 불러오기/연결하기</span>
+            </button>
             <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" onchange="handleImageUpload(event)" class="hidden" />
             <input type="file" id="galleryImageInput" accept="image/*" multiple onchange="handleImageUpload(event)" class="hidden" />
           </div>
@@ -302,7 +309,7 @@
           </button>
           <button type="button" onclick="choosePhotoSource('gallery')" class="py-4 rounded-xl bg-gray-50 border border-gray-300 active:bg-gray-100 flex flex-col items-center justify-center gap-1.5 text-gray-800 font-semibold">
             <span class="text-2xl">🖼️</span>
-            <span class="text-[15px]">이미지</span>
+            <span class="text-[15px]">스마트폰 파일/앨범</span>
           </button>
         </div>
       </div>
@@ -375,7 +382,7 @@
       </div>
 
       <div class="px-4 py-2.5 bg-black/90 text-gray-300 text-xs text-center border-t border-gray-800 shrink-0">
-        사진을 누르면 1x → 2x → 3x 확대되며, 상단 [저장]을 누르면 스마트폰에 다운로드됩니다.
+        사진을 누르면 1x → 2x → 3x 확대되며, [저장]을 누르면 스마트폰 Download 폴더에 보관됩니다.
       </div>
     </div>
 
@@ -397,7 +404,7 @@
     <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-black/40 z-40"></div>
     <aside id="sideDrawer" class="fixed top-0 bottom-0 left-0 w-72 bg-white z-50 transform -translate-x-full transition-transform duration-200 flex flex-col shadow-xl" style="left: max(0px, calc(50vw - 240px));">
       <div class="p-5 bg-[#eef5ff] border-b border-blue-100">
-        <div class="text-[13px] text-blue-700 font-medium mb-1">구글 시트 클라우드 자동 저장</div>
+        <div class="text-[13px] text-blue-700 font-medium mb-1">구글 시트 클라우드 + 기기 사진 연결</div>
         <div class="text-[19px] font-bold text-gray-900">AcountBook2</div>
       </div>
       <nav class="flex-1 divide-y divide-gray-100 text-[15px] text-gray-800 overflow-y-auto">
@@ -521,7 +528,7 @@
           <div id="memoFullImages" class="grid grid-cols-1 gap-4"></div>
         </div>
         <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-gray-100">
-          <button type="button" id="memoFullEditBtn" class="py-2.5 rounded-lg border border-gray-300 text-gray-800 text-[14px] font-medium">수정하기</button>
+          <button type="button" id="memoFullEditBtn" class="py-2.5 rounded-lg border border-gray-300 text-gray-800 text-[14px] font-medium">수정/사진연결</button>
           <button type="button" onclick="closeMemoFullModal()" class="py-2.5 rounded-lg bg-[#424242] text-white text-[14px] font-medium">닫기</button>
         </div>
       </div>
@@ -530,10 +537,11 @@
 
   <script>
     // 여기에 Google Apps Script에서 받은 웹 앱 URL을 넣으세요.
-    const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbx5lhXNGwLg5_0m474qHq7g0WO1lKhdPct1W6rUIrrsPqo9aRaXSrx1XtcRmYIjuKFb/exec';
+    const CLOUD_SYNC_URL = '';
 
     const STORAGE_KEY_TX = 'acountbook2_transactions_v1';
     const STORAGE_KEY_CAT = 'acountbook2_categories_v1';
+    const MAX_SINGLE_PHOTO_CHARS = 120000;
 
     const DEFAULT_CATEGORIES = {
       expense: ['식음료', '외식', '생활/마트', '교통/차량', '의료/건강', '통신/공과금', '쇼핑', '경조사', '기타지출'],
@@ -584,20 +592,37 @@
       }
     }
 
+    // 클라우드에는 용량이 큰 base64 사진을 제외하고 글자 내역과 짧은 링크만 전송
+    function buildCloudPayload() {
+      const safeTransactions = transactions.map(tx => ({
+        id: tx.id,
+        type: tx.type,
+        date: tx.date,
+        time: tx.time,
+        amount: Number(tx.amount) || 0,
+        category: tx.category || '',
+        memo: tx.memo || '',
+        images: Array.isArray(tx.images)
+          ? tx.images.filter(img => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 1000)
+          : []
+      }));
+      return { transactions: safeTransactions, categories };
+    }
+
     async function pushToCloud() {
       if (!CLOUD_SYNC_URL || !CLOUD_SYNC_URL.startsWith('http')) {
         setSyncStatus('⚠️ 클라우드 URL 미설정 (기기 내 저장만 됨)', true);
         return;
       }
       try {
-        setSyncStatus('☁️ 구글 시트에 저장 중...');
+        setSyncStatus('☁️ 구글 시트에 내역 저장 중...');
         await fetch(CLOUD_SYNC_URL, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ transactions, categories })
+          body: JSON.stringify(buildCloudPayload())
         });
-        setSyncStatus('☁️ 구글 시트에 영구 저장됨');
+        setSyncStatus('☁️ 글자는 구글 시트 저장 · 사진은 기기 보관');
       } catch (err) {
         setSyncStatus('⚠️ 시트 전송 대기 중 (기기에 임시 저장됨)', true);
       }
@@ -615,12 +640,25 @@
         const data = await res.json();
         if (data && data.ok && Array.isArray(data.transactions)) {
           if (data.transactions.length > 0 || transactions.length === 0) {
-            transactions = data.transactions;
-            localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+            // 기기에 이미 저장된 사진이 있다면 id 기준으로 이어붙임
+            const localPhotoMap = {};
+            transactions.forEach(localTx => {
+              if (localTx && localTx.id && Array.isArray(localTx.images) && localTx.images.length > 0) {
+                localPhotoMap[localTx.id] = localTx.images;
+              }
+            });
+
+            transactions = data.transactions.map(remoteTx => {
+              const remoteImgs = Array.isArray(remoteTx.images) ? remoteTx.images : [];
+              const mergedImgs = remoteImgs.length > 0 ? remoteImgs : (localPhotoMap[remoteTx.id] || []);
+              return { ...remoteTx, images: mergedImgs };
+            });
+
+            safeWriteLocalStorage(STORAGE_KEY_TX, JSON.stringify(transactions));
           }
           if (data.categories) {
             categories = data.categories;
-            localStorage.setItem(STORAGE_KEY_CAT, JSON.stringify(categories));
+            safeWriteLocalStorage(STORAGE_KEY_CAT, JSON.stringify(categories));
           }
           renderMain();
           setSyncStatus('☁️ 구글 시트 동기화 완료');
@@ -629,6 +667,36 @@
       } catch (err) {
         setSyncStatus('⚠️ 시트 불러오기 실패 (기기 저장본 표시 중)', true);
         if (showAlert) alert('구글 시트 연결에 실패했습니다. 웹 앱 주소와 액세스 권한(모든 사용자)을 확인해 주세요.');
+      }
+    }
+
+    // 사진 용량 초과 시 글자 내역은 반드시 살리고 오래된 사진부터 정리하는 안전 저장
+    function safeWriteLocalStorage(key, jsonText) {
+      try {
+        localStorage.setItem(key, jsonText);
+        return true;
+      } catch (e) {
+        if (key === STORAGE_KEY_TX) {
+          const trimmed = transactions.map((tx, idx) => {
+            if (idx < transactions.length - 5) {
+              return { ...tx, images: [] };
+            }
+            return tx;
+          });
+          try {
+            localStorage.setItem(key, JSON.stringify(trimmed));
+            transactions = trimmed;
+            alert('기기 저장 용량이 가득 차서 오래된 사진 일부를 비우고 글자 내역만 안전하게 남겼습니다.');
+            return true;
+          } catch (e2) {
+            const textOnly = transactions.map(tx => ({ ...tx, images: [] }));
+            localStorage.setItem(key, JSON.stringify(textOnly));
+            transactions = textOnly;
+            alert('기기 저장 용량 한도로 사진이 제외되고 글자 내역만 저장되었습니다.');
+            return true;
+          }
+        }
+        return false;
       }
     }
 
@@ -656,12 +724,8 @@
     }
 
     function saveAllData() {
-      try {
-        localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
-        localStorage.setItem(STORAGE_KEY_CAT, JSON.stringify(categories));
-      } catch (e) {
-        alert('기기 임시 저장 공간이 가득 찼습니다. 구글 시트 백업을 확인하고 오래된 사진을 정리해 주세요.');
-      }
+      safeWriteLocalStorage(STORAGE_KEY_TX, JSON.stringify(transactions));
+      safeWriteLocalStorage(STORAGE_KEY_CAT, JSON.stringify(categories));
       pushToCloud();
     }
 
@@ -864,7 +928,7 @@
                         </div>
                         ${memoText || imgList.length > 0 ? `
                           <div class="mt-0.5 flex items-start gap-1.5">
-                            <div class="text-[13px] text-gray-600 line-clamp-2 break-all leading-snug">${escapeHtml(memoText || '첨부된 사진 보기/저장')}</div>
+                            <div class="text-[13px] text-gray-600 line-clamp-2 break-all leading-snug">${escapeHtml(memoText || '연결된 스마트폰 사진 보기/저장')}</div>
                             ${hasDetail ? `
                               <button
                                 type="button"
@@ -939,6 +1003,16 @@
       container.innerHTML = html;
     }
 
+    function openPhonePhotoLinker() {
+      if (currentImages.length >= 2) {
+        alert('사진은 최대 2장까지 연결할 수 있습니다. 기존 사진을 지운 뒤 다시 선택해 주세요.');
+        return;
+      }
+      const galInput = document.getElementById('galleryImageInput');
+      galInput.value = '';
+      galInput.click();
+    }
+
     function openPhotoSourceModal() {
       if (currentImages.length >= 2) {
         alert('사진은 최대 2장까지 첨부할 수 있습니다.');
@@ -958,9 +1032,7 @@
         camInput.value = '';
         camInput.click();
       } else {
-        const galInput = document.getElementById('galleryImageInput');
-        galInput.value = '';
-        galInput.click();
+        openPhonePhotoLinker();
       }
     }
 
@@ -969,13 +1041,14 @@
       renderImagePreviews();
     }
 
+    // 사진 용량 안전 처리: 크기 축소 및 재압축으로 저장 공간 보호
     function compressImageFile(file) {
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = function(e) {
           const img = new Image();
           img.onload = function() {
-            const maxDim = 1200;
+            const maxDim = 800;
             let w = img.width;
             let h = img.height;
             if (w > maxDim || h > maxDim) {
@@ -992,7 +1065,17 @@
             canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
+
+            let quality = 0.65;
+            let resultUrl = canvas.toDataURL('image/jpeg', quality);
+            if (resultUrl.length > MAX_SINGLE_PHOTO_CHARS) {
+              resultUrl = canvas.toDataURL('image/jpeg', 0.45);
+            }
+            if (resultUrl.length > MAX_SINGLE_PHOTO_CHARS) {
+              resolve(null);
+            } else {
+              resolve(resultUrl);
+            }
           };
           img.src = e.target.result;
         };
@@ -1006,16 +1089,27 @@
 
       const remain = 2 - currentImages.length;
       if (remain <= 0) {
-        alert('사진은 최대 2장까지 첨부할 수 있습니다.');
+        alert('사진은 최대 2장까지 연결할 수 있습니다.');
         return;
       }
 
       const selectedFiles = files.slice(0, remain);
+      let addedCount = 0;
+
       for (const f of selectedFiles) {
         const compressed = await compressImageFile(f);
+        if (!compressed) {
+          alert('사진 용량이 너무 커서 연결을 건너뛰었습니다. 더 작은 사진이나 영수증 일부만 선택해 주세요.');
+          continue;
+        }
         currentImages.push(compressed);
+        addedCount++;
       }
+
       renderImagePreviews();
+      if (addedCount > 0) {
+        alert('스마트폰 사진이 현재 내역에 연결되었습니다. [저장]을 누르면 내역이 보관됩니다.');
+      }
     }
 
     function openPhotoZoomModal(encodedSrc, encodedName) {
@@ -1270,7 +1364,7 @@
       const dateVal = document.getElementById('inputDate').value || new Date().toISOString().slice(0, 10);
 
       document.getElementById('memoFullCategory').textContent = `${catVal} ${amtVal ? '· ' + amtVal : ''}`;
-      document.getElementById('memoFullMeta').textContent = '작성 중인 메모 및 사진 크게 보기 / 저장';
+      document.getElementById('memoFullMeta').textContent = '작성 중인 메모 및 연결된 사진 크게 보기';
       document.getElementById('memoFullText').textContent = memoVal || '(입력된 메모가 없습니다)';
 
       const imgContainer = document.getElementById('memoFullImages');
@@ -1842,8 +1936,8 @@
             배포된 주소를 갤럭시 브라우저에서 열고 <b>현재 페이지 추가 → 홈 화면</b>을 선택합니다.
           </div>
           <div class="p-4 bg-gray-50 rounded-lg">
-            <div class="font-bold text-gray-900 mb-1">2. 구글 시트 자동 백업</div>
-            내역을 저장하면 연결된 구글 시트에 자동으로 기록되어, 스마트폰을 바꾸거나 브라우저를 비워도 내역이 남습니다.
+            <div class="font-bold text-gray-900 mb-1">2. 글자는 구글 시트 · 사진은 스마트폰 파일 연결</div>
+            내역 글자는 구글 시트에 자동 저장되고, 사진은 축소 압축 후 기기에 보관되며 <b>스마트폰 사진 파일 불러오기/연결하기</b>로 언제든 다시 화면에 띄울 수 있습니다.
           </div>
         </div>
       `;
