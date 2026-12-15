@@ -1,4 +1,4 @@
-const CACHE_NAME = 'acountbook2-v9';
+const CACHE_NAME = 'acountbook2-v10';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
