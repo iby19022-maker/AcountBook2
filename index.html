@@ -729,36 +729,59 @@
       pushToCloud();
     }
 
-    function downloadImageDataUrl(dataUrl, filename) {
-      if (!dataUrl) return;
+    async function downloadImageDataUrl(dataUrl, filename) {
+  if (!dataUrl) return;
+  const safeName = filename || `영수증_${new Date().toISOString().slice(0, 10)}.jpg`;
+
+  try {
+    const parts = dataUrl.split(',');
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    const blob = new Blob([u8arr], { type: mime });
+
+    // 사용자가 직접 폴더를 만들거나 선택할 수 있는 저장 창 지원 시 우선 실행
+    if (window.showSaveFilePicker) {
       try {
-        const parts = dataUrl.split(',');
-        const mimeMatch = parts[0].match(/:(.*?);/);
-        const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-        const bstr = atob(parts[1]);
-        let n = bstr.length;
-        const u8arr = new Uint8Array(n);
-        while (n--) {
-          u8arr[n] = bstr.charCodeAt(n);
-        }
-        const blob = new Blob([u8arr], { type: mime });
-        const blobUrl = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename || `영수증_${new Date().toISOString().slice(0, 10)}.jpg`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
-      } catch (e) {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = filename || '영수증.jpg';
-        a.click();
+        const handle = await window.showSaveFilePicker({
+          suggestedName: safeName,
+          types: [{
+            description: 'JPEG 이미지',
+            accept: { 'image/jpeg': ['.jpg', '.jpeg'] }
+          }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        alert('선택한 폴더에 사진이 저장되었습니다.');
+        return;
+      } catch (pickerErr) {
+        // 사용자가 취소 버튼을 누른 경우 중단
+        if (pickerErr && pickerErr.name === 'AbortError') return;
       }
     }
+
+    // 미지원 브라우저/PWA 창에서는 기본 Download 폴더로 저장
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+  } catch (e) {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = safeName;
+    a.click();
+  }
+}
 
     function downloadEncodedPhoto(encodedSrc, encodedName) {
       const src = decodeURIComponent(encodedSrc);
